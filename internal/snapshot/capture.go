@@ -73,10 +73,7 @@ func Capture(ctx context.Context, appName, appVersion string) (*Snapshot, error)
 	// 3. Collect Mutex Profile (Phase 7)
 	mutexProfile := collector.CollectMutexProfile(ctx, 1)
 	if mutexProfile.Err != nil {
-		// Only record as error if it's not just "profiling not enabled"
-		if mutexProfile.Err.Error() != "mutex profile is empty (profiling may not be enabled)" {
-			snap.Collection.Errors = append(snap.Collection.Errors, fmt.Sprintf("mutex profile: %v", mutexProfile.Err))
-		}
+		snap.Collection.Errors = append(snap.Collection.Errors, fmt.Sprintf("mutex profile: %v", mutexProfile.Err))
 	} else {
 		snap.MutexProfile = mutexProfile
 
@@ -93,9 +90,7 @@ func Capture(ctx context.Context, appName, appVersion string) (*Snapshot, error)
 	// 4. Collect Block Profile (Phase 7)
 	blockProfile := collector.CollectBlockProfile(ctx, 1)
 	if blockProfile.Err != nil {
-		if blockProfile.Err.Error() != "block profile is empty (profiling may not be enabled)" {
-			snap.Collection.Errors = append(snap.Collection.Errors, fmt.Sprintf("block profile: %v", blockProfile.Err))
-		}
+		snap.Collection.Errors = append(snap.Collection.Errors, fmt.Sprintf("block profile: %v", blockProfile.Err))
 	} else {
 		snap.BlockProfile = blockProfile
 
