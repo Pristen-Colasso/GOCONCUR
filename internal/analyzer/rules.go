@@ -11,12 +11,10 @@ import (
 // Rule 1: Sustained Goroutine Growth
 // ============================================================================
 
-// SustainedGoroutineGrowthRule detects when goroutine count has been consistently
-// increasing across multiple snapshots without returning to baseline.
 type SustainedGoroutineGrowthRule struct {
-	MinSnapshots      int     // Minimum number of snapshots to analyze (default: 3)
-	MinGrowthPercent  float64 // Minimum growth percentage to flag (default: 20%)
-	MinGrowthAbsolute int     // Minimum absolute growth to flag (default: 10)
+	MinSnapshots      int
+	MinGrowthPercent  float64
+	MinGrowthAbsolute int
 }
 
 func (r *SustainedGoroutineGrowthRule) Name() string {
@@ -35,21 +33,19 @@ func (r *SustainedGoroutineGrowthRule) defaults() {
 	}
 }
 
-func (r *SustainedGoroutineGrowthRule) Evaluate(snapshots []*model.SnapshotView) ([]Finding, error) {
+func (r *SustainedGoroutineGrowthRule) Evaluate(snapshots []*model.SnapshotView) ([]model.Finding, error) {
 	r.defaults()
 
 	if len(snapshots) < r.MinSnapshots {
-		return nil, nil // Not enough data
+		return nil, nil
 	}
 
-	// Sort snapshots by timestamp (oldest first)
 	sorted := make([]*model.SnapshotView, len(snapshots))
 	copy(sorted, snapshots)
 	sort.Slice(sorted, func(i, j int) bool {
 		return sorted[i].Timestamp.Before(sorted[j].Timestamp)
 	})
 
-	// Check for monotonic growth
 	var counts []int
 	var ids []string
 	for _, s := range sorted {
@@ -64,7 +60,6 @@ func (r *SustainedGoroutineGrowthRule) Evaluate(snapshots []*model.SnapshotView)
 		return nil, nil
 	}
 
-	// Check if each snapshot has more goroutines than the previous
 	monotonic := true
 	for i := 1; i < len(counts); i++ {
 		if counts[i] <= counts[i-1] {
@@ -77,7 +72,6 @@ func (r *SustainedGoroutineGrowthRule) Evaluate(snapshots []*model.SnapshotView)
 		return nil, nil
 	}
 
-	// Calculate growth
 	first := counts[0]
 	last := counts[len(counts)-1]
 	absoluteGrowth := last - first
@@ -86,22 +80,20 @@ func (r *SustainedGoroutineGrowthRule) Evaluate(snapshots []*model.SnapshotView)
 		percentGrowth = (float64(absoluteGrowth) / float64(first)) * 100
 	}
 
-	// Check if growth meets thresholds
 	if float64(absoluteGrowth) < float64(r.MinGrowthAbsolute) && percentGrowth < r.MinGrowthPercent {
 		return nil, nil
 	}
 
-	// Generate finding
 	id, err := generateFindingID()
 	if err != nil {
 		return nil, err
 	}
 
-	finding := Finding{
+	finding := model.Finding{
 		ID:         id,
 		Title:      "Sustained goroutine growth detected",
-		Severity:   SeverityWarning,
-		Confidence: ConfidenceHigh,
+		Severity:   model.SeverityWarning,
+		Confidence: model.ConfidenceHigh,
 		Description: fmt.Sprintf(
 			"Goroutine count has increased monotonically across %d snapshots, growing from %d to %d (+%d, +%.1f%%).",
 			len(counts), first, last, absoluteGrowth, percentGrowth,
@@ -121,18 +113,16 @@ func (r *SustainedGoroutineGrowthRule) Evaluate(snapshots []*model.SnapshotView)
 		Timestamp:              sorted[len(sorted)-1].Timestamp,
 	}
 
-	return []Finding{finding}, nil
+	return []model.Finding{finding}, nil
 }
 
 // ============================================================================
 // Rule 2: Growing Stack Signature
 // ============================================================================
 
-// GrowingStackSignatureRule detects when a specific stack signature's goroutine
-// count is increasing significantly across snapshots.
 type GrowingStackSignatureRule struct {
-	MinAbsoluteGrowth int     // Minimum absolute growth to flag (default: 5)
-	MinPercentGrowth  float64 // Minimum percentage growth to flag (default: 100%)
+	MinAbsoluteGrowth int
+	MinPercentGrowth  float64
 }
 
 func (r *GrowingStackSignatureRule) Name() string {
@@ -148,21 +138,19 @@ func (r *GrowingStackSignatureRule) defaults() {
 	}
 }
 
-func (r *GrowingStackSignatureRule) Evaluate(snapshots []*model.SnapshotView) ([]Finding, error) {
+func (r *GrowingStackSignatureRule) Evaluate(snapshots []*model.SnapshotView) ([]model.Finding, error) {
 	r.defaults()
 
 	if len(snapshots) < 2 {
 		return nil, nil
 	}
 
-	// Sort snapshots by timestamp
 	sorted := make([]*model.SnapshotView, len(snapshots))
 	copy(sorted, snapshots)
 	sort.Slice(sorted, func(i, j int) bool {
 		return sorted[i].Timestamp.Before(sorted[j].Timestamp)
 	})
 
-	// Build a map of signature ID -> counts across snapshots
 	sigCounts := make(map[string][]int)
 	for _, s := range sorted {
 		for _, sig := range s.AnalyzedStacks {
@@ -170,7 +158,7 @@ func (r *GrowingStackSignatureRule) Evaluate(snapshots []*model.SnapshotView) ([
 		}
 	}
 
-	var findings []Finding
+	var findings []model.Finding
 	for sigID, counts := range sigCounts {
 		if len(counts) < 2 {
 			continue
@@ -193,8 +181,7 @@ func (r *GrowingStackSignatureRule) Evaluate(snapshots []*model.SnapshotView) ([
 			continue
 		}
 
-		// Find the frames for this signature
-		var frames []StackFrame
+		var frames []model.StackFrame
 		for _, s := range sorted {
 			for _, sig := range s.AnalyzedStacks {
 				if sig.ID == sigID {
@@ -217,11 +204,11 @@ func (r *GrowingStackSignatureRule) Evaluate(snapshots []*model.SnapshotView) ([
 			return nil, err
 		}
 
-		finding := Finding{
+		finding := model.Finding{
 			ID:         id,
 			Title:      fmt.Sprintf("Stack signature growing: %s", topFunc),
-			Severity:   SeverityWarning,
-			Confidence: ConfidenceMedium,
+			Severity:   model.SeverityWarning,
+			Confidence: model.ConfidenceMedium,
 			Description: fmt.Sprintf(
 				"Stack signature %s (top function: %s) has grown from %d to %d goroutines (+%d, +%.1f%%) across %d snapshots.",
 				shortSignatureID(sigID), topFunc, first, last, absoluteGrowth, percentGrowth, len(counts),
@@ -258,11 +245,9 @@ func (r *GrowingStackSignatureRule) Evaluate(snapshots []*model.SnapshotView) ([
 // Rule 3: High Waiting Goroutine Ratio
 // ============================================================================
 
-// HighWaitingRatioRule detects when a large percentage of goroutines are in a
-// waiting state, which may indicate bottlenecks or blocked operations.
 type HighWaitingRatioRule struct {
-	MinWaitingPercent  float64 // Minimum waiting percentage to flag (default: 80%)
-	MinTotalGoroutines int     // Minimum total goroutines to avoid false positives (default: 50)
+	MinWaitingPercent  float64
+	MinTotalGoroutines int
 }
 
 func (r *HighWaitingRatioRule) Name() string {
@@ -278,14 +263,13 @@ func (r *HighWaitingRatioRule) defaults() {
 	}
 }
 
-func (r *HighWaitingRatioRule) Evaluate(snapshots []*model.SnapshotView) ([]Finding, error) {
+func (r *HighWaitingRatioRule) Evaluate(snapshots []*model.SnapshotView) ([]model.Finding, error) {
 	r.defaults()
 
 	if len(snapshots) == 0 {
 		return nil, nil
 	}
 
-	// Use the most recent snapshot
 	latest := snapshots[len(snapshots)-1]
 	if latest.Runtime == nil {
 		return nil, nil
@@ -295,7 +279,7 @@ func (r *HighWaitingRatioRule) Evaluate(snapshots []*model.SnapshotView) ([]Find
 	waiting := latest.Runtime.GoroutinesWaiting
 
 	if total < r.MinTotalGoroutines {
-		return nil, nil // Too few goroutines to be meaningful
+		return nil, nil
 	}
 
 	waitingPercent := 0.0
@@ -312,11 +296,11 @@ func (r *HighWaitingRatioRule) Evaluate(snapshots []*model.SnapshotView) ([]Find
 		return nil, err
 	}
 
-	finding := Finding{
+	finding := model.Finding{
 		ID:         id,
 		Title:      "High percentage of goroutines in waiting state",
-		Severity:   SeverityInfo,
-		Confidence: ConfidenceMedium,
+		Severity:   model.SeverityInfo,
+		Confidence: model.ConfidenceMedium,
 		Description: fmt.Sprintf(
 			"%.1f%% of goroutines (%d out of %d) are in a waiting state.",
 			waitingPercent, waiting, total,
@@ -334,17 +318,15 @@ func (r *HighWaitingRatioRule) Evaluate(snapshots []*model.SnapshotView) ([]Find
 		Timestamp:              latest.Timestamp,
 	}
 
-	return []Finding{finding}, nil
+	return []model.Finding{finding}, nil
 }
 
 // ============================================================================
 // Rule 4: New Stack Signatures
 // ============================================================================
 
-// NewStackSignaturesRule detects when new stack signatures appear that weren't
-// present in earlier snapshots, especially if they have significant goroutine counts.
 type NewStackSignaturesRule struct {
-	MinCountThreshold int // Minimum goroutine count for a new signature to be flagged (default: 5)
+	MinCountThreshold int
 }
 
 func (r *NewStackSignaturesRule) Name() string {
@@ -357,21 +339,19 @@ func (r *NewStackSignaturesRule) defaults() {
 	}
 }
 
-func (r *NewStackSignaturesRule) Evaluate(snapshots []*model.SnapshotView) ([]Finding, error) {
+func (r *NewStackSignaturesRule) Evaluate(snapshots []*model.SnapshotView) ([]model.Finding, error) {
 	r.defaults()
 
 	if len(snapshots) < 2 {
 		return nil, nil
 	}
 
-	// Sort snapshots by timestamp
 	sorted := make([]*model.SnapshotView, len(snapshots))
 	copy(sorted, snapshots)
 	sort.Slice(sorted, func(i, j int) bool {
 		return sorted[i].Timestamp.Before(sorted[j].Timestamp)
 	})
 
-	// Collect all signature IDs from earlier snapshots
 	earlierSigs := make(map[string]bool)
 	for i := 0; i < len(sorted)-1; i++ {
 		for _, sig := range sorted[i].AnalyzedStacks {
@@ -379,9 +359,8 @@ func (r *NewStackSignaturesRule) Evaluate(snapshots []*model.SnapshotView) ([]Fi
 		}
 	}
 
-	// Find new signatures in the latest snapshot
 	latest := sorted[len(sorted)-1]
-	var newSigs []StackSignature
+	var newSigs []model.StackSignature
 	for _, sig := range latest.AnalyzedStacks {
 		if !earlierSigs[sig.ID] && sig.Count >= r.MinCountThreshold {
 			newSigs = append(newSigs, sig)
@@ -392,7 +371,6 @@ func (r *NewStackSignaturesRule) Evaluate(snapshots []*model.SnapshotView) ([]Fi
 		return nil, nil
 	}
 
-	// Build evidence
 	var evidence []string
 	var sigIDs []string
 	for _, sig := range newSigs {
@@ -409,11 +387,11 @@ func (r *NewStackSignaturesRule) Evaluate(snapshots []*model.SnapshotView) ([]Fi
 		return nil, err
 	}
 
-	finding := Finding{
+	finding := model.Finding{
 		ID:         id,
 		Title:      fmt.Sprintf("%d new stack signatures detected", len(newSigs)),
-		Severity:   SeverityInfo,
-		Confidence: ConfidenceHigh,
+		Severity:   model.SeverityInfo,
+		Confidence: model.ConfidenceHigh,
 		Description: fmt.Sprintf(
 			"%d new stack signatures appeared in the latest snapshot that were not present in earlier observations.",
 			len(newSigs),
@@ -434,7 +412,191 @@ func (r *NewStackSignaturesRule) Evaluate(snapshots []*model.SnapshotView) ([]Fi
 		Timestamp:              latest.Timestamp,
 	}
 
-	return []Finding{finding}, nil
+	return []model.Finding{finding}, nil
+}
+
+// ============================================================================
+// Rule 5: High Mutex Contention (NEW in Phase 7)
+// ============================================================================
+
+// MutexContentionRule detects high mutex contention at specific code locations.
+type MutexContentionRule struct {
+	MinContentionEvents int // Minimum contention events to flag (default: 100)
+}
+
+func (r *MutexContentionRule) Name() string {
+	return "high_mutex_contention"
+}
+
+func (r *MutexContentionRule) defaults() {
+	if r.MinContentionEvents == 0 {
+		r.MinContentionEvents = 100
+	}
+}
+
+func (r *MutexContentionRule) Evaluate(snapshots []*model.SnapshotView) ([]model.Finding, error) {
+	r.defaults()
+
+	if len(snapshots) == 0 {
+		return nil, nil
+	}
+
+	latest := snapshots[len(snapshots)-1]
+	if len(latest.MutexContentions) == 0 {
+		return nil, nil
+	}
+
+	// Find hotspots with high contention
+	var hotspots []model.MutexContention
+	for _, c := range latest.MutexContentions {
+		if c.Count >= r.MinContentionEvents {
+			hotspots = append(hotspots, c)
+		}
+	}
+
+	if len(hotspots) == 0 {
+		return nil, nil
+	}
+
+	// Sort by contention count descending
+	sort.Slice(hotspots, func(i, j int) bool {
+		return hotspots[i].Count > hotspots[j].Count
+	})
+
+	var evidence []string
+	var sigIDs []string
+	for _, h := range hotspots {
+		topFunc := "unknown"
+		if len(h.Frames) > 0 {
+			topFunc = h.Frames[0].Function
+		}
+		evidence = append(evidence, fmt.Sprintf("Contention hotspot %s (%s): %d events", shortSignatureID(h.ID), topFunc, h.Count))
+		sigIDs = append(sigIDs, h.ID)
+	}
+
+	id, err := generateFindingID()
+	if err != nil {
+		return nil, err
+	}
+
+	topFunc := "unknown"
+	if len(hotspots[0].Frames) > 0 {
+		topFunc = hotspots[0].Frames[0].Function
+	}
+
+	finding := model.Finding{
+		ID:         id,
+		Title:      fmt.Sprintf("High mutex contention detected at %s", topFunc),
+		Severity:   model.SeverityWarning,
+		Confidence: model.ConfidenceHigh,
+		Description: fmt.Sprintf(
+			"Detected %d mutex contention hotspot(s) with %d or more contention events. The most contended location is %s with %d events.",
+			len(hotspots), r.MinContentionEvents, topFunc, hotspots[0].Count,
+		),
+		WhyItMatters:           "High mutex contention indicates that multiple goroutines are competing for the same locks, which can severely limit concurrency and degrade performance. This often points to overly coarse-grained locking or critical sections that are too long.",
+		Evidence:               evidence,
+		SnapshotIDs:            []string{latest.ID},
+		RelatedSignatureIDs:    sigIDs,
+		SuggestedInvestigation: "Inspect the mutex contention hotspots to identify which locks are most contended. Consider: (1) Reducing critical section duration, (2) Using finer-grained locks, (3) Employing lock-free data structures, (4) Using sync.RWMutex for read-heavy workloads. Profile the application under realistic load to ensure the contention is representative.",
+		Limitations:            "Mutex profiling is sampling-based and may not capture all contention events. The reported counts are estimates. Additionally, some contention may be unavoidable in highly concurrent applications. Correlate with application performance metrics to determine actual impact.",
+		RuleName:               r.Name(),
+		Timestamp:              latest.Timestamp,
+	}
+
+	return []model.Finding{finding}, nil
+}
+
+// ============================================================================
+// Rule 6: High Blocking Time (NEW in Phase 7)
+// ============================================================================
+
+// BlockContentionRule detects high blocking time at specific code locations.
+type BlockContentionRule struct {
+	MinBlockDurationNanos int64 // Minimum blocking duration to flag (default: 10ms = 10,000,000 ns)
+}
+
+func (r *BlockContentionRule) Name() string {
+	return "high_blocking_time"
+}
+
+func (r *BlockContentionRule) defaults() {
+	if r.MinBlockDurationNanos == 0 {
+		r.MinBlockDurationNanos = 10_000_000 // 10ms
+	}
+}
+
+func (r *BlockContentionRule) Evaluate(snapshots []*model.SnapshotView) ([]model.Finding, error) {
+	r.defaults()
+
+	if len(snapshots) == 0 {
+		return nil, nil
+	}
+
+	latest := snapshots[len(snapshots)-1]
+	if len(latest.BlockContentions) == 0 {
+		return nil, nil
+	}
+
+	// Find hotspots with high blocking time
+	var hotspots []model.BlockContention
+	for _, c := range latest.BlockContentions {
+		if c.DurationNanos >= r.MinBlockDurationNanos {
+			hotspots = append(hotspots, c)
+		}
+	}
+
+	if len(hotspots) == 0 {
+		return nil, nil
+	}
+
+	// Sort by duration descending
+	sort.Slice(hotspots, func(i, j int) bool {
+		return hotspots[i].DurationNanos > hotspots[j].DurationNanos
+	})
+
+	var evidence []string
+	var sigIDs []string
+	for _, h := range hotspots {
+		topFunc := "unknown"
+		if len(h.Frames) > 0 {
+			topFunc = h.Frames[0].Function
+		}
+		durationMs := float64(h.DurationNanos) / 1_000_000
+		evidence = append(evidence, fmt.Sprintf("Blocking hotspot %s (%s): %.2f ms", shortSignatureID(h.ID), topFunc, durationMs))
+		sigIDs = append(sigIDs, h.ID)
+	}
+
+	id, err := generateFindingID()
+	if err != nil {
+		return nil, err
+	}
+
+	topFunc := "unknown"
+	if len(hotspots[0].Frames) > 0 {
+		topFunc = hotspots[0].Frames[0].Function
+	}
+	durationMs := float64(hotspots[0].DurationNanos) / 1_000_000
+
+	finding := model.Finding{
+		ID:         id,
+		Title:      fmt.Sprintf("High blocking time detected at %s", topFunc),
+		Severity:   model.SeverityWarning,
+		Confidence: model.ConfidenceHigh,
+		Description: fmt.Sprintf(
+			"Detected %d blocking hotspot(s) with %.2f ms or more total blocking time. The most blocked location is %s with %.2f ms total.",
+			len(hotspots), float64(r.MinBlockDurationNanos)/1_000_000, topFunc, durationMs,
+		),
+		WhyItMatters:           "High blocking time indicates that goroutines are spending significant time waiting on operations (channels, I/O, mutexes, etc.). This can reduce throughput and increase latency. Identifying blocking hotspots helps optimize critical paths.",
+		Evidence:               evidence,
+		SnapshotIDs:            []string{latest.ID},
+		RelatedSignatureIDs:    sigIDs,
+		SuggestedInvestigation: "Inspect the blocking hotspots to understand what operations are causing delays. Common causes include: (1) Slow I/O operations, (2) Channel contention, (3) Network latency, (4) Database queries. Consider: using timeouts, batching operations, async patterns, or optimizing the underlying resource. Profile under realistic load conditions.",
+		Limitations:            "Block profiling is sampling-based and reports cumulative blocking time, not instantaneous state. The reported durations are totals since profiling was enabled. Some blocking is unavoidable (e.g., waiting for network responses). Correlate with application latency metrics to determine actual user impact.",
+		RuleName:               r.Name(),
+		Timestamp:              latest.Timestamp,
+	}
+
+	return []model.Finding{finding}, nil
 }
 
 func shortSignatureID(id string) string {
