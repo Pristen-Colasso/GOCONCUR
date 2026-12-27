@@ -2,16 +2,13 @@ package snapshot
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"time"
 
-	"github.com/Pristen-Colasso/GOCONCUR/internal/analyzer"
 	"github.com/Pristen-Colasso/GOCONCUR/internal/model"
 )
 
-// Comparison holds the result of comparing two snapshots.
-// Snapshot A is considered the "older" or "baseline" snapshot,
-// and Snapshot B is the "newer" or "current" snapshot.
 type Comparison struct {
 	SnapshotAID string
 	SnapshotBID string
@@ -21,9 +18,10 @@ type Comparison struct {
 	RuntimeDiff   RuntimeMetricsDiff
 	GoroutineDiff GoroutineDiff
 	ProfileDiff   ProfileDiff
+	MutexDiff     ContentionDiff // Phase 7
+	BlockDiff     ContentionDiff // Phase 7
 }
 
-// RuntimeMetricsDiff holds the absolute differences between runtime metrics.
 type RuntimeMetricsDiff struct {
 	GoroutinesTotalDelta    int
 	GoroutinesRunnableDelta int
@@ -33,12 +31,10 @@ type RuntimeMetricsDiff struct {
 	HeapObjectsDelta        int64
 }
 
-// GoroutineDiff holds high-level goroutine count differences.
 type GoroutineDiff struct {
 	TotalDelta int
 }
 
-// ProfileDiff holds differences derived from the goroutine profiles.
 type ProfileDiff struct {
 	ProfileAMissing   bool
 	ProfileBMissing   bool
@@ -48,7 +44,16 @@ type ProfileDiff struct {
 	SignatureDiffs    []SignatureDiff
 }
 
-// SignatureDiff describes how one normalized stack signature changed.
+// ContentionDiff holds comparison results for mutex or block contentions (Phase 7)
+type ContentionDiff struct {
+	ProfileAMissing  bool
+	ProfileBMissing  bool
+	UniqueSitesA     int
+	UniqueSitesB     int
+	UniqueSitesDelta int
+	ContentionDiffs  []ContentionSiteDiff
+}
+
 type SignatureDiff struct {
 	SignatureID string
 	CountA      int
@@ -58,7 +63,16 @@ type SignatureDiff struct {
 	Status      string
 }
 
-// Compare calculates the differences between two snapshots.
+// ContentionSiteDiff holds comparison for a single contention site (Phase 7)
+type ContentionSiteDiff struct {
+	SiteID string
+	ValueA int64 // Count for mutex, nanos for block
+	ValueB int64
+	Delta  int64
+	Frames []model.StackFrame
+	Status string // "new", "disappeared", "increased", "decreased", "unchanged"
+}
+
 func Compare(a, b *Snapshot) (*Comparison, error) {
 	if a == nil || b == nil {
 		return nil, fmt.Errorf("cannot compare nil snapshots")
@@ -71,7 +85,6 @@ func Compare(a, b *Snapshot) (*Comparison, error) {
 		TimestampB:  b.Timestamp,
 	}
 
-	// 1. Compare Runtime Metrics
 	if a.Runtime != nil && b.Runtime != nil {
 		c.RuntimeDiff = RuntimeMetricsDiff{
 			GoroutinesTotalDelta:    b.Runtime.GoroutinesTotal - a.Runtime.GoroutinesTotal,
@@ -84,129 +97,316 @@ func Compare(a, b *Snapshot) (*Comparison, error) {
 		c.GoroutineDiff.TotalDelta = c.RuntimeDiff.GoroutinesTotalDelta
 	}
 
-	// 2. Compare Goroutine Profiles
-	var signaturesA, signaturesB []model.StackSignature
+	// Goroutine profile comparison
 	if a.GoroutineProfile == nil {
 		c.ProfileDiff.ProfileAMissing = true
 	} else {
-		var err error
-		signaturesA, err = analyzedStacks(a)
-		if err != nil {
-			return nil, fmt.Errorf("analyze snapshot %q: %w", a.ID, err)
-		}
-		c.ProfileDiff.UniqueStacksA = len(signaturesA)
+		c.ProfileDiff.UniqueStacksA = len(a.AnalyzedStacks)
 	}
 
 	if b.GoroutineProfile == nil {
 		c.ProfileDiff.ProfileBMissing = true
 	} else {
-		var err error
-		signaturesB, err = analyzedStacks(b)
-		if err != nil {
-			return nil, fmt.Errorf("analyze snapshot %q: %w", b.ID, err)
-		}
-		c.ProfileDiff.UniqueStacksB = len(signaturesB)
+		c.ProfileDiff.UniqueStacksB = len(b.AnalyzedStacks)
 	}
 
 	if !c.ProfileDiff.ProfileAMissing && !c.ProfileDiff.ProfileBMissing {
 		c.ProfileDiff.UniqueStacksDelta = c.ProfileDiff.UniqueStacksB - c.ProfileDiff.UniqueStacksA
-		c.ProfileDiff.SignatureDiffs = compareSignatures(signaturesA, signaturesB)
+		c.ProfileDiff.SignatureDiffs = compareSignatures(a.AnalyzedStacks, b.AnalyzedStacks)
 	}
+
+	// Mutex profile comparison (Phase 7)
+	c.MutexDiff = compareMutexContentions(a.MutexContentions, b.MutexContentions, a.MutexProfile == nil, b.MutexProfile == nil)
+
+	// Block profile comparison (Phase 7)
+	c.BlockDiff = compareBlockContentions(a.BlockContentions, b.BlockContentions, a.BlockProfile == nil, b.BlockProfile == nil)
 
 	return c, nil
 }
 
-func analyzedStacks(s *Snapshot) ([]model.StackSignature, error) {
-	if s.AnalyzedStacks != nil {
-		return s.AnalyzedStacks, nil
-	}
-	return analyzer.ParseGoroutineProfile(s.GoroutineProfile.Data)
-}
-
 func compareSignatures(a, b []model.StackSignature) []SignatureDiff {
-	countsA, frames := signatureData(a)
-	countsB, framesB := signatureData(b)
-	for id, stackFrames := range framesB {
-		if _, exists := frames[id]; !exists {
-			frames[id] = stackFrames
+	mapA := make(map[string]int)
+	mapB := make(map[string]int)
+	framesMap := make(map[string][]model.StackFrame)
+
+	for _, sig := range a {
+		mapA[sig.ID] = sig.Count
+		framesMap[sig.ID] = sig.Frames
+	}
+	for _, sig := range b {
+		mapB[sig.ID] = sig.Count
+		if _, ok := framesMap[sig.ID]; !ok {
+			framesMap[sig.ID] = sig.Frames
 		}
 	}
 
-	allIDs := make(map[string]struct{}, len(countsA)+len(countsB))
-	for id := range countsA {
-		allIDs[id] = struct{}{}
+	var diffs []SignatureDiff
+	allIDs := make(map[string]bool)
+	for id := range mapA {
+		allIDs[id] = true
 	}
-	for id := range countsB {
-		allIDs[id] = struct{}{}
+	for id := range mapB {
+		allIDs[id] = true
 	}
 
-	diffs := make([]SignatureDiff, 0, len(allIDs))
 	for id := range allIDs {
-		countA, countB := countsA[id], countsB[id]
+		countA := mapA[id]
+		countB := mapB[id]
 		delta := countB - countA
+
 		status := "unchanged"
-		switch {
-		case countA == 0:
+		if countA == 0 {
 			status = "new"
-		case countB == 0:
+		} else if countB == 0 {
 			status = "disappeared"
-		case delta > 0:
+		} else if delta > 0 {
 			status = "grew"
-		case delta < 0:
+		} else if delta < 0 {
 			status = "shrank"
 		}
+
 		diffs = append(diffs, SignatureDiff{
 			SignatureID: id,
 			CountA:      countA,
 			CountB:      countB,
 			Delta:       delta,
-			Frames:      frames[id],
+			Frames:      framesMap[id],
 			Status:      status,
 		})
 	}
 
 	sort.Slice(diffs, func(i, j int) bool {
-		rank := func(status string) int {
-			switch status {
-			case "new":
-				return 0
-			case "grew":
-				return 1
-			case "disappeared":
-				return 2
-			case "shrank":
-				return 3
-			default:
-				return 4
-			}
+		if diffs[i].Status == "new" && diffs[j].Status != "new" {
+			return true
 		}
-		rankI, rankJ := rank(diffs[i].Status), rank(diffs[j].Status)
-		if rankI != rankJ {
-			return rankI < rankJ
+		if diffs[j].Status == "new" && diffs[i].Status != "new" {
+			return false
 		}
-		deltaI, deltaJ := diffs[i].Delta, diffs[j].Delta
-		if deltaI < 0 {
-			deltaI = -deltaI
+		if diffs[i].Status == "grew" && diffs[j].Status != "grew" {
+			return true
 		}
-		if deltaJ < 0 {
-			deltaJ = -deltaJ
+		if diffs[j].Status == "grew" && diffs[i].Status != "grew" {
+			return false
 		}
-		if deltaI != deltaJ {
-			return deltaI > deltaJ
+
+		absI := diffs[i].Delta
+		if absI < 0 {
+			absI = -absI
 		}
-		return diffs[i].SignatureID < diffs[j].SignatureID
+		absJ := diffs[j].Delta
+		if absJ < 0 {
+			absJ = -absJ
+		}
+		return absI > absJ
 	})
+
 	return diffs
 }
 
-func signatureData(signatures []model.StackSignature) (map[string]int, map[string][]model.StackFrame) {
-	counts := make(map[string]int, len(signatures))
-	frames := make(map[string][]analyzer.StackFrame, len(signatures))
-	for _, signature := range signatures {
-		counts[signature.ID] += signature.Count
-		if _, exists := frames[signature.ID]; !exists {
-			frames[signature.ID] = signature.Frames
+// compareMutexContentions compares mutex contention sites between snapshots (Phase 7)
+func compareMutexContentions(a, b []model.MutexContention, aMissing, bMissing bool) ContentionDiff {
+	diff := ContentionDiff{
+		ProfileAMissing: aMissing,
+		ProfileBMissing: bMissing,
+	}
+
+	if aMissing {
+		diff.UniqueSitesA = 0
+	} else {
+		diff.UniqueSitesA = len(a)
+	}
+
+	if bMissing {
+		diff.UniqueSitesB = 0
+	} else {
+		diff.UniqueSitesB = len(b)
+	}
+
+	if !aMissing && !bMissing {
+		diff.UniqueSitesDelta = diff.UniqueSitesB - diff.UniqueSitesA
+		diff.ContentionDiffs = compareContentionSites(a, b)
+	}
+
+	return diff
+}
+
+// compareBlockContentions compares block contention sites between snapshots (Phase 7)
+func compareBlockContentions(a, b []model.BlockContention, aMissing, bMissing bool) ContentionDiff {
+	diff := ContentionDiff{
+		ProfileAMissing: aMissing,
+		ProfileBMissing: bMissing,
+	}
+
+	if aMissing {
+		diff.UniqueSitesA = 0
+	} else {
+		diff.UniqueSitesA = len(a)
+	}
+
+	if bMissing {
+		diff.UniqueSitesB = 0
+	} else {
+		diff.UniqueSitesB = len(b)
+	}
+
+	if !aMissing && !bMissing {
+		diff.UniqueSitesDelta = diff.UniqueSitesB - diff.UniqueSitesA
+		diff.ContentionDiffs = compareBlockContentionSites(a, b)
+	}
+
+	return diff
+}
+
+// compareContentionSites compares mutex contention sites (Phase 7)
+func compareContentionSites(a, b []model.MutexContention) []ContentionSiteDiff {
+	mapA := make(map[string]int64)
+	mapB := make(map[string]int64)
+	framesMap := make(map[string][]model.StackFrame)
+
+	for _, c := range a {
+		mapA[c.ID] = int64(c.Count)
+		framesMap[c.ID] = c.Frames
+	}
+	for _, c := range b {
+		mapB[c.ID] = int64(c.Count)
+		if _, ok := framesMap[c.ID]; !ok {
+			framesMap[c.ID] = c.Frames
 		}
 	}
-	return counts, frames
+
+	var diffs []ContentionSiteDiff
+	allIDs := make(map[string]bool)
+	for id := range mapA {
+		allIDs[id] = true
+	}
+	for id := range mapB {
+		allIDs[id] = true
+	}
+
+	for id := range allIDs {
+		valueA := mapA[id]
+		valueB := mapB[id]
+		delta := valueB - valueA
+
+		status := "unchanged"
+		if valueA == 0 {
+			status = "new"
+		} else if valueB == 0 {
+			status = "disappeared"
+		} else if delta > 0 {
+			status = "increased"
+		} else if delta < 0 {
+			status = "decreased"
+		}
+
+		diffs = append(diffs, ContentionSiteDiff{
+			SiteID: id,
+			ValueA: valueA,
+			ValueB: valueB,
+			Delta:  delta,
+			Frames: framesMap[id],
+			Status: status,
+		})
+	}
+
+	sort.Slice(diffs, func(i, j int) bool {
+		if diffs[i].Status == "new" && diffs[j].Status != "new" {
+			return true
+		}
+		if diffs[j].Status == "new" && diffs[i].Status != "new" {
+			return false
+		}
+
+		absI := diffs[i].Delta
+		if absI < 0 {
+			absI = -absI
+		}
+		absJ := diffs[j].Delta
+		if absJ < 0 {
+			absJ = -absJ
+		}
+		return absI > absJ
+	})
+
+	return diffs
+}
+
+// compareBlockContentionSites compares block contention sites (Phase 7)
+func compareBlockContentionSites(a, b []model.BlockContention) []ContentionSiteDiff {
+	mapA := make(map[string]int64)
+	mapB := make(map[string]int64)
+	framesMap := make(map[string][]model.StackFrame)
+
+	for _, c := range a {
+		mapA[c.ID] = c.DurationNanos
+		framesMap[c.ID] = c.Frames
+	}
+	for _, c := range b {
+		mapB[c.ID] = c.DurationNanos
+		if _, ok := framesMap[c.ID]; !ok {
+			framesMap[c.ID] = c.Frames
+		}
+	}
+
+	var diffs []ContentionSiteDiff
+	allIDs := make(map[string]bool)
+	for id := range mapA {
+		allIDs[id] = true
+	}
+	for id := range mapB {
+		allIDs[id] = true
+	}
+
+	for id := range allIDs {
+		valueA := mapA[id]
+		valueB := mapB[id]
+		delta := valueB - valueA
+
+		status := "unchanged"
+		if valueA == 0 {
+			status = "new"
+		} else if valueB == 0 {
+			status = "disappeared"
+		} else if delta > 0 {
+			status = "increased"
+		} else if delta < 0 {
+			status = "decreased"
+		}
+
+		diffs = append(diffs, ContentionSiteDiff{
+			SiteID: id,
+			ValueA: valueA,
+			ValueB: valueB,
+			Delta:  delta,
+			Frames: framesMap[id],
+			Status: status,
+		})
+	}
+
+	sort.Slice(diffs, func(i, j int) bool {
+		if diffs[i].Status == "new" && diffs[j].Status != "new" {
+			return true
+		}
+		if diffs[j].Status == "new" && diffs[i].Status != "new" {
+			return false
+		}
+
+		absI := diffs[i].Delta
+		if absI < 0 {
+			absI = -absI
+		}
+		absJ := diffs[j].Delta
+		if absJ < 0 {
+			absJ = -absJ
+		}
+		return absI > absJ
+	})
+
+	return diffs
+}
+
+func countUniqueStacks(data []byte) int {
+	re := regexp.MustCompile(`(?m)^\d+ @ `)
+	matches := re.FindAll(data, -1)
+	return len(matches)
 }
