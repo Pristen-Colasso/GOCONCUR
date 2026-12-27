@@ -1,119 +1,167 @@
 package analyzer
 
 import (
-	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/Pristen-Colasso/GOCONCUR/internal/model"
 )
 
-var stackGroupHeader = regexp.MustCompile(`^(\d+) @(?:\s|$)`)
-var functionOffset = regexp.MustCompile(`\+0x[0-9a-fA-F]+$`)
-
-// ParseGoroutineProfile parses pprof debug=1 output and aggregates groups with
-// the same normalized function sequence.
+// ParseGoroutineProfile parses a goroutine profile in the pprof text format (debug=1).
 func ParseGoroutineProfile(data []byte) ([]model.StackSignature, error) {
-	scanner := bufio.NewScanner(strings.NewReader(string(data)))
+	lines := strings.Split(string(data), "\n")
 	var signatures []model.StackSignature
-	signatureIndexes := make(map[string]int)
-	var current *model.StackSignature
-	currentHeaderLine := 0
-	lineNumber := 0
 
-	addCurrent := func() error {
-		if current == nil {
-			return nil
-		}
-		if len(current.Frames) == 0 {
-			return fmt.Errorf("stack group on profile line %d has no parseable frames", currentHeaderLine)
-		}
+	for i := 0; i < len(lines); i++ {
+		line := strings.TrimSpace(lines[i])
 
-		current.ID = generateSignatureID(current.Frames)
-		if index, ok := signatureIndexes[current.ID]; ok {
-			if current.Count > int(^uint(0)>>1)-signatures[index].Count {
-				return fmt.Errorf("goroutine count overflow for signature %s", current.ID)
+		if idx := strings.Index(line, " @ "); idx != -1 {
+			countStr := strings.TrimSpace(line[:idx])
+			count, err := strconv.Atoi(countStr)
+			if err != nil {
+				continue
 			}
-			signatures[index].Count += current.Count
-		} else {
-			signatureIndexes[current.ID] = len(signatures)
-			signatures = append(signatures, *current)
-		}
-		current = nil
-		return nil
-	}
 
-	for scanner.Scan() {
-		lineNumber++
-		line := strings.TrimSpace(scanner.Text())
-		header := stackGroupHeader.FindStringSubmatch(line)
-		switch {
-		case header != nil:
-			if err := addCurrent(); err != nil {
-				return nil, err
+			var frames []model.StackFrame
+			for j := i + 1; j < len(lines); j++ {
+				nextLine := strings.TrimSpace(lines[j])
+				if !strings.HasPrefix(nextLine, "#") {
+					break
+				}
+				if frame := parseFrame(nextLine); frame != nil {
+					frames = append(frames, *frame)
+				}
+				i = j
 			}
-			count, err := strconv.Atoi(header[1])
-			if err != nil || count <= 0 {
-				return nil, fmt.Errorf("invalid goroutine count on profile line %d: %q", lineNumber, header[1])
+
+			sig := model.StackSignature{
+				Count:  count,
+				Frames: frames,
+				ID:     generateSignatureID(frames),
 			}
-			currentHeaderLine = lineNumber
-			current = &model.StackSignature{Count: count}
-		case current != nil && strings.HasPrefix(line, "#"):
-			if frame, ok := parseFrame(line); ok {
-				current.Frames = append(current.Frames, frame)
-			}
-		case current != nil:
-			if err := addCurrent(); err != nil {
-				return nil, err
-			}
+			signatures = append(signatures, sig)
 		}
 	}
 
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("read goroutine profile: %w", err)
-	}
-	if err := addCurrent(); err != nil {
-		return nil, err
-	}
 	return signatures, nil
 }
 
-func parseFrame(line string) (model.StackFrame, bool) {
-	fields := strings.Split(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "#")), "\t")
-	if len(fields) < 2 {
-		return model.StackFrame{}, false
-	}
+// ParseMutexProfile parses a mutex contention profile in the pprof text format.
+// Returns contention hotspots with their event counts.
+func ParseMutexProfile(data []byte) ([]model.MutexContention, error) {
+	lines := strings.Split(string(data), "\n")
+	var contentions []model.MutexContention
 
-	function := strings.TrimSpace(fields[1])
-	function = functionOffset.ReplaceAllString(function, "")
-	if function == "" {
-		return model.StackFrame{}, false
-	}
+	for i := 0; i < len(lines); i++ {
+		line := strings.TrimSpace(lines[i])
 
-	frame := model.StackFrame{Function: function}
-	if len(fields) >= 3 {
-		fileLine := strings.TrimSpace(fields[2])
-		if separator := strings.LastIndex(fileLine, ":"); separator >= 0 {
-			frame.File = fileLine[:separator]
-			frame.Line, _ = strconv.Atoi(fileLine[separator+1:])
-		} else {
-			frame.File = fileLine
+		if idx := strings.Index(line, " @ "); idx != -1 {
+			countStr := strings.TrimSpace(line[:idx])
+			count, err := strconv.Atoi(countStr)
+			if err != nil {
+				continue
+			}
+
+			var frames []model.StackFrame
+			for j := i + 1; j < len(lines); j++ {
+				nextLine := strings.TrimSpace(lines[j])
+				if !strings.HasPrefix(nextLine, "#") {
+					break
+				}
+				if frame := parseFrame(nextLine); frame != nil {
+					frames = append(frames, *frame)
+				}
+				i = j
+			}
+
+			contention := model.MutexContention{
+				Count:  count,
+				Frames: frames,
+				ID:     generateSignatureID(frames),
+			}
+			contentions = append(contentions, contention)
 		}
 	}
 
-	return frame, true
+	return contentions, nil
+}
+
+// ParseBlockProfile parses a blocking profile in the pprof text format.
+// Returns blocking hotspots with their total blocked duration in nanoseconds.
+func ParseBlockProfile(data []byte) ([]model.BlockContention, error) {
+	lines := strings.Split(string(data), "\n")
+	var contentions []model.BlockContention
+
+	for i := 0; i < len(lines); i++ {
+		line := strings.TrimSpace(lines[i])
+
+		if idx := strings.Index(line, " @ "); idx != -1 {
+			durationStr := strings.TrimSpace(line[:idx])
+			duration, err := strconv.ParseInt(durationStr, 10, 64)
+			if err != nil {
+				continue
+			}
+
+			var frames []model.StackFrame
+			for j := i + 1; j < len(lines); j++ {
+				nextLine := strings.TrimSpace(lines[j])
+				if !strings.HasPrefix(nextLine, "#") {
+					break
+				}
+				if frame := parseFrame(nextLine); frame != nil {
+					frames = append(frames, *frame)
+				}
+				i = j
+			}
+
+			contention := model.BlockContention{
+				DurationNanos: duration,
+				Frames:        frames,
+				ID:            generateSignatureID(frames),
+			}
+			contentions = append(contentions, contention)
+		}
+	}
+
+	return contentions, nil
+}
+
+func parseFrame(line string) *model.StackFrame {
+	line = strings.TrimPrefix(line, "#")
+	line = strings.TrimSpace(line)
+
+	parts := strings.Split(line, "\t")
+	if len(parts) < 3 {
+		return nil
+	}
+
+	funcName := parts[1]
+	fileLine := parts[2]
+
+	file := fileLine
+	lineNum := 0
+	if idx := strings.LastIndex(fileLine, ":"); idx != -1 {
+		file = fileLine[:idx]
+		if n, err := strconv.Atoi(fileLine[idx+1:]); err == nil {
+			lineNum = n
+		}
+	}
+
+	return &model.StackFrame{
+		Function: funcName,
+		File:     file,
+		Line:     lineNum,
+	}
 }
 
 func generateSignatureID(frames []model.StackFrame) string {
-	var functions strings.Builder
-	for _, frame := range frames {
-		functions.WriteString(frame.Function)
-		functions.WriteByte('\n')
+	var b strings.Builder
+	for _, f := range frames {
+		b.WriteString(f.Function)
+		b.WriteByte('\n')
 	}
-	hash := sha256.Sum256([]byte(functions.String()))
+	hash := sha256.Sum256([]byte(b.String()))
 	return hex.EncodeToString(hash[:8])
 }
