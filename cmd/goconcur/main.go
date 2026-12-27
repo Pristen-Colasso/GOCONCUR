@@ -6,10 +6,12 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/Pristen-Colasso/GOCONCUR/internal/analyzer"
+	"github.com/Pristen-Colasso/GOCONCUR/internal/collector"
 	"github.com/Pristen-Colasso/GOCONCUR/internal/model"
 	"github.com/Pristen-Colasso/GOCONCUR/internal/snapshot"
 )
@@ -25,12 +27,27 @@ func main() {
 	fmt.Println("Press Ctrl+C to exit.")
 	fmt.Println("==================================================")
 
+	// Phase 7: Enable mutex and block profiling
+	fmt.Println("\n⚙️  [Phase 7] Enabling mutex and block profiling...")
+	if err := collector.ConfigureProfiling(collector.ProfileConfig{
+		MutexProfileFraction: 1, // Sample every mutex contention
+		BlockProfileRate:     1, // Sample every blocking event
+	}); err != nil {
+		log.Printf("⚠️  Failed to enable profiling: %v\n", err)
+	} else {
+		fmt.Println("✅ Profiling enabled (mutex and block)")
+	}
+
 	const storageDir = ".goconcur/snapshots"
 
-	// Capture 3 snapshots to have enough data for diagnostics
+	// Simulate some concurrent work to generate contention data
+	fmt.Println("\n🔧 Simulating concurrent workload...")
+	simulateWorkload()
+
+	// Capture 3 snapshots
 	for i := 1; i <= 3; i++ {
 		fmt.Printf("\n📸 [Phase 3] Capturing snapshot %d...\n", i)
-		snap, err := snapshot.Capture(ctx, "goconcur-demo", "0.1.0")
+		snap, err := snapshot.Capture(ctx, "goconcur-demo", "0.2.0")
 		if err != nil {
 			log.Printf("⚠️  Failed to capture snapshot %d: %v\n", i, err)
 			continue
@@ -39,43 +56,46 @@ func main() {
 		if err := snapshot.Save(storageDir, snap); err != nil {
 			log.Printf("⚠️  Failed to save snapshot %d: %v\n", i, err)
 		} else {
-			fmt.Printf("✅ Snapshot %d saved: ID=%s (Goroutines: %d, Signatures: %d)\n",
-				i, snap.ID, snap.Runtime.GoroutinesTotal, len(snap.AnalyzedStacks))
+			fmt.Printf("✅ Snapshot %d saved: ID=%s\n", i, snap.ID)
+			fmt.Printf("   • Goroutines: %d, Signatures: %d\n",
+				snap.Runtime.GoroutinesTotal, len(snap.AnalyzedStacks))
+			fmt.Printf("   • Mutex contentions: %d sites\n", len(snap.MutexContentions))
+			fmt.Printf("   • Block contentions: %d sites\n", len(snap.BlockContentions))
 		}
 
 		if i < 3 {
+			simulateWorkload()
 			time.Sleep(100 * time.Millisecond)
 		}
 	}
 
-	// --- PHASE 6: Run Diagnostic Engine ---
+	// Run diagnostic engine
 	fmt.Println("\n🔍 [Phase 6] Running diagnostic engine...")
 
-	// Load all snapshots
 	summaries, err := snapshot.List(storageDir)
 	if err != nil {
 		log.Printf("⚠️  Failed to list snapshots: %v\n", err)
 	} else {
-		var snapshots []*model.SnapshotView
+		var views []*model.SnapshotView
 		for _, sum := range summaries {
 			snap, err := snapshot.Load(storageDir, sum.ID)
 			if err != nil {
 				log.Printf("⚠️  Failed to load snapshot %s: %v\n", sum.ID, err)
 				continue
 			}
-			snapshots = append(snapshots, snap.ToView())
+			views = append(views, snap.ToView())
 		}
 
-		// Create diagnostic engine with all rules
 		engine := analyzer.NewDiagnosticEngine(
 			&analyzer.SustainedGoroutineGrowthRule{},
 			&analyzer.GrowingStackSignatureRule{},
 			&analyzer.HighWaitingRatioRule{},
 			&analyzer.NewStackSignaturesRule{},
+			&analyzer.MutexContentionRule{},
+			&analyzer.BlockContentionRule{},
 		)
 
-		// Analyze
-		findings, err := engine.Analyze(snapshots)
+		findings, err := engine.Analyze(views)
 		if err != nil {
 			log.Printf("⚠️  Diagnostic analysis failed: %v\n", err)
 		} else {
@@ -108,7 +128,6 @@ func main() {
 
 	fmt.Println("==================================================")
 
-	// --- Graceful Shutdown ---
 	fmt.Println("\nWaiting for Ctrl+C to exit...")
 	select {
 	case <-ctx.Done():
@@ -119,4 +138,38 @@ func main() {
 	}
 
 	fmt.Println("✅ Goconcur stopped cleanly.")
+}
+
+// simulateWorkload creates some mutex and blocking contention for demonstration
+func simulateWorkload() {
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+
+	// Create mutex contention
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 100; j++ {
+				mu.Lock()
+				time.Sleep(time.Microsecond) // Hold lock briefly
+				mu.Unlock()
+			}
+		}()
+	}
+
+	// Create some blocking (channel operations)
+	ch := make(chan int, 10)
+	for i := 0; i < 5; i++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for j := 0; j < 20; j++ {
+				ch <- j
+				time.Sleep(time.Microsecond)
+			}
+		}(i)
+	}
+
+	wg.Wait()
 }
