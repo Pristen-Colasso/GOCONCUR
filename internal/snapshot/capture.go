@@ -11,6 +11,8 @@ import (
 
 	"github.com/Pristen-Colasso/GOCONCUR/internal/analyzer"
 	"github.com/Pristen-Colasso/GOCONCUR/internal/collector"
+	"github.com/Pristen-Colasso/GOCONCUR/internal/model"
+	"github.com/Pristen-Colasso/GOCONCUR/internal/sdk"
 )
 
 const CollectorVersion = "0.2.0" // Bumped for Phase 7
@@ -53,6 +55,32 @@ func Capture(ctx context.Context, appName, appVersion string) (*Snapshot, error)
 		snap.Runtime = runtimeMetrics
 	}
 
+	poolMetrics := sdk.GlobalRegistry.GetAllMetrics()
+	if len(poolMetrics) > 0 {
+		workerPools := make(map[string]*model.WorkerPoolMetrics, len(poolMetrics))
+
+		for name, metrics := range poolMetrics {
+			if metrics == nil {
+				continue
+			}
+
+			workerPools[name] = &model.WorkerPoolMetrics{
+				Name:           name,
+				ActiveWorkers:  metrics.ActiveWorkers,
+				QueuedTasks:    metrics.QueuedTasks,
+				CompletedTasks: metrics.CompletedTasks,
+				FailedTasks:    metrics.FailedTasks,
+				AvgDurationMs:  metrics.AvgDurationMs,
+				LastUpdated:    metrics.LastUpdated,
+			}
+		}
+
+		if len(workerPools) > 0 {
+			snap.AppMetrics = &model.AppMetrics{
+				WorkerPools: workerPools,
+			}
+		}
+	}
 	// 2. Collect Goroutine Profile
 	goroutineProfile := collector.CollectGoroutineProfile(ctx, 1)
 	if goroutineProfile.Err != nil {
