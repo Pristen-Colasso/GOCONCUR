@@ -41,11 +41,6 @@ func CollectBlockProfile(ctx context.Context, debug int) *BlockProfile {
 		return prof
 	}
 
-	if profile.Count() == 0 {
-		prof.Err = fmt.Errorf("block profile is empty (profiling may not be enabled)")
-		return prof
-	}
-
 	err := profile.WriteTo(&buf, debug)
 	if err != nil {
 		prof.Err = fmt.Errorf("failed to write block profile: %w", err)
