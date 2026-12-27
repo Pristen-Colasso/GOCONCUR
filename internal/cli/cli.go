@@ -50,6 +50,8 @@ func (a *App) Run(args []string) int {
 	rest := cmdArgs[1:]
 
 	switch command {
+	case "baseline":
+		return a.runBaseline(rest)
 	case "status":
 		return a.runStatus(rest)
 	case "snapshot":
