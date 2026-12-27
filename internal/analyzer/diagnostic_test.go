@@ -8,7 +8,6 @@ import (
 )
 
 func TestSustainedGoroutineGrowthRule(t *testing.T) {
-	// Create snapshots with monotonic growth
 	snapshots := []*model.SnapshotView{
 		{
 			ID:        "snap-1",
@@ -44,17 +43,16 @@ func TestSustainedGoroutineGrowthRule(t *testing.T) {
 	}
 
 	finding := findings[0]
-	if finding.Severity != SeverityWarning {
-		t.Errorf("Expected severity %s, got %s", SeverityWarning, finding.Severity)
+	if finding.Severity != model.SeverityWarning {
+		t.Errorf("Expected severity %s, got %s", model.SeverityWarning, finding.Severity)
 	}
 
-	if finding.Confidence != ConfidenceHigh {
-		t.Errorf("Expected confidence %s, got %s", ConfidenceHigh, finding.Confidence)
+	if finding.Confidence != model.ConfidenceHigh {
+		t.Errorf("Expected confidence %s, got %s", model.ConfidenceHigh, finding.Confidence)
 	}
 }
 
 func TestSustainedGoroutineGrowthRule_NoGrowth(t *testing.T) {
-	// Create snapshots with no growth
 	snapshots := []*model.SnapshotView{
 		{
 			ID:        "snap-1",
@@ -89,11 +87,11 @@ func TestGrowingStackSignatureRule(t *testing.T) {
 		{
 			ID:        "snap-1",
 			Timestamp: time.Now().Add(-1 * time.Minute),
-			AnalyzedStacks: []StackSignature{
+			AnalyzedStacks: []model.StackSignature{
 				{
 					ID:    sigID,
 					Count: 5,
-					Frames: []StackFrame{
+					Frames: []model.StackFrame{
 						{Function: "main.worker", File: "main.go", Line: 10},
 					},
 				},
@@ -102,11 +100,11 @@ func TestGrowingStackSignatureRule(t *testing.T) {
 		{
 			ID:        "snap-2",
 			Timestamp: time.Now(),
-			AnalyzedStacks: []StackSignature{
+			AnalyzedStacks: []model.StackSignature{
 				{
 					ID:    sigID,
 					Count: 15,
-					Frames: []StackFrame{
+					Frames: []model.StackFrame{
 						{Function: "main.worker", File: "main.go", Line: 10},
 					},
 				},
@@ -157,13 +155,12 @@ func TestHighWaitingRatioRule(t *testing.T) {
 	}
 
 	finding := findings[0]
-	if finding.Severity != SeverityInfo {
-		t.Errorf("Expected severity %s, got %s", SeverityInfo, finding.Severity)
+	if finding.Severity != model.SeverityInfo {
+		t.Errorf("Expected severity %s, got %s", model.SeverityInfo, finding.Severity)
 	}
 }
 
 func TestHighWaitingRatioRule_LowTotal(t *testing.T) {
-	// Should not flag if total goroutines is too low
 	snapshots := []*model.SnapshotView{
 		{
 			ID:        "snap-1",
@@ -191,11 +188,11 @@ func TestNewStackSignaturesRule(t *testing.T) {
 		{
 			ID:        "snap-1",
 			Timestamp: time.Now().Add(-1 * time.Minute),
-			AnalyzedStacks: []StackSignature{
+			AnalyzedStacks: []model.StackSignature{
 				{
 					ID:    "old-sig",
 					Count: 10,
-					Frames: []StackFrame{
+					Frames: []model.StackFrame{
 						{Function: "main.old", File: "main.go", Line: 10},
 					},
 				},
@@ -204,18 +201,18 @@ func TestNewStackSignaturesRule(t *testing.T) {
 		{
 			ID:        "snap-2",
 			Timestamp: time.Now(),
-			AnalyzedStacks: []StackSignature{
+			AnalyzedStacks: []model.StackSignature{
 				{
 					ID:    "old-sig",
 					Count: 10,
-					Frames: []StackFrame{
+					Frames: []model.StackFrame{
 						{Function: "main.old", File: "main.go", Line: 10},
 					},
 				},
 				{
 					ID:    "new-sig",
 					Count: 8,
-					Frames: []StackFrame{
+					Frames: []model.StackFrame{
 						{Function: "main.new", File: "main.go", Line: 20},
 					},
 				},
@@ -239,8 +236,153 @@ func TestNewStackSignaturesRule(t *testing.T) {
 	}
 }
 
+func TestMutexContentionRule(t *testing.T) {
+	snapshots := []*model.SnapshotView{
+		{
+			ID:        "snap-1",
+			Timestamp: time.Now(),
+			MutexContentions: []model.MutexContention{
+				{
+					ID:    "mutex-sig-1",
+					Count: 150,
+					Frames: []model.StackFrame{
+						{Function: "sync.(*Mutex).Lock", File: "mutex.go", Line: 100},
+						{Function: "main.criticalSection", File: "main.go", Line: 50},
+					},
+				},
+				{
+					ID:    "mutex-sig-2",
+					Count: 20, // Below threshold
+					Frames: []model.StackFrame{
+						{Function: "sync.(*Mutex).Lock", File: "mutex.go", Line: 100},
+					},
+				},
+			},
+		},
+	}
+
+	rule := &MutexContentionRule{}
+	findings, err := rule.Evaluate(snapshots)
+	if err != nil {
+		t.Fatalf("Evaluate failed: %v", err)
+	}
+
+	if len(findings) == 0 {
+		t.Fatal("Expected at least one finding for high mutex contention")
+	}
+
+	finding := findings[0]
+	if finding.Severity != model.SeverityWarning {
+		t.Errorf("Expected severity %s, got %s", model.SeverityWarning, finding.Severity)
+	}
+
+	if len(finding.RelatedSignatureIDs) != 1 {
+		t.Errorf("Expected 1 related signature, got %d", len(finding.RelatedSignatureIDs))
+	}
+}
+
+func TestMutexContentionRule_BelowThreshold(t *testing.T) {
+	snapshots := []*model.SnapshotView{
+		{
+			ID:        "snap-1",
+			Timestamp: time.Now(),
+			MutexContentions: []model.MutexContention{
+				{
+					ID:    "mutex-sig-1",
+					Count: 50, // Below default threshold of 100
+					Frames: []model.StackFrame{
+						{Function: "sync.(*Mutex).Lock", File: "mutex.go", Line: 100},
+					},
+				},
+			},
+		},
+	}
+
+	rule := &MutexContentionRule{}
+	findings, err := rule.Evaluate(snapshots)
+	if err != nil {
+		t.Fatalf("Evaluate failed: %v", err)
+	}
+
+	if len(findings) != 0 {
+		t.Errorf("Expected no findings for contention below threshold, got %d", len(findings))
+	}
+}
+
+func TestBlockContentionRule(t *testing.T) {
+	snapshots := []*model.SnapshotView{
+		{
+			ID:        "snap-1",
+			Timestamp: time.Now(),
+			BlockContentions: []model.BlockContention{
+				{
+					ID:            "block-sig-1",
+					DurationNanos: 15_000_000, // 15ms, above 10ms threshold
+					Frames: []model.StackFrame{
+						{Function: "runtime.gopark", File: "proc.go", Line: 399},
+						{Function: "main.slowOperation", File: "main.go", Line: 100},
+					},
+				},
+				{
+					ID:            "block-sig-2",
+					DurationNanos: 5_000_000, // 5ms, below threshold
+					Frames: []model.StackFrame{
+						{Function: "runtime.gopark", File: "proc.go", Line: 399},
+					},
+				},
+			},
+		},
+	}
+
+	rule := &BlockContentionRule{}
+	findings, err := rule.Evaluate(snapshots)
+	if err != nil {
+		t.Fatalf("Evaluate failed: %v", err)
+	}
+
+	if len(findings) == 0 {
+		t.Fatal("Expected at least one finding for high blocking time")
+	}
+
+	finding := findings[0]
+	if finding.Severity != model.SeverityWarning {
+		t.Errorf("Expected severity %s, got %s", model.SeverityWarning, finding.Severity)
+	}
+
+	if len(finding.RelatedSignatureIDs) != 1 {
+		t.Errorf("Expected 1 related signature, got %d", len(finding.RelatedSignatureIDs))
+	}
+}
+
+func TestBlockContentionRule_BelowThreshold(t *testing.T) {
+	snapshots := []*model.SnapshotView{
+		{
+			ID:        "snap-1",
+			Timestamp: time.Now(),
+			BlockContentions: []model.BlockContention{
+				{
+					ID:            "block-sig-1",
+					DurationNanos: 5_000_000, // 5ms, below 10ms threshold
+					Frames: []model.StackFrame{
+						{Function: "runtime.gopark", File: "proc.go", Line: 399},
+					},
+				},
+			},
+		},
+	}
+
+	rule := &BlockContentionRule{}
+	findings, err := rule.Evaluate(snapshots)
+	if err != nil {
+		t.Fatalf("Evaluate failed: %v", err)
+	}
+
+	if len(findings) != 0 {
+		t.Errorf("Expected no findings for blocking below threshold, got %d", len(findings))
+	}
+}
+
 func TestDiagnosticEngine(t *testing.T) {
-	// Test that the engine runs all rules and aggregates findings
 	snapshots := []*model.SnapshotView{
 		{
 			ID:        "snap-1",
@@ -249,12 +391,30 @@ func TestDiagnosticEngine(t *testing.T) {
 				GoroutinesTotal:   100,
 				GoroutinesWaiting: 85,
 			},
-			AnalyzedStacks: []StackSignature{
+			AnalyzedStacks: []model.StackSignature{
 				{
 					ID:    "sig-1",
 					Count: 10,
-					Frames: []StackFrame{
+					Frames: []model.StackFrame{
 						{Function: "main.worker", File: "main.go", Line: 10},
+					},
+				},
+			},
+			MutexContentions: []model.MutexContention{
+				{
+					ID:    "mutex-1",
+					Count: 150,
+					Frames: []model.StackFrame{
+						{Function: "sync.(*Mutex).Lock", File: "mutex.go", Line: 100},
+					},
+				},
+			},
+			BlockContentions: []model.BlockContention{
+				{
+					ID:            "block-1",
+					DurationNanos: 15_000_000,
+					Frames: []model.StackFrame{
+						{Function: "runtime.gopark", File: "proc.go", Line: 399},
 					},
 				},
 			},
@@ -266,11 +426,11 @@ func TestDiagnosticEngine(t *testing.T) {
 				GoroutinesTotal:   120,
 				GoroutinesWaiting: 100,
 			},
-			AnalyzedStacks: []StackSignature{
+			AnalyzedStacks: []model.StackSignature{
 				{
 					ID:    "sig-1",
 					Count: 15,
-					Frames: []StackFrame{
+					Frames: []model.StackFrame{
 						{Function: "main.worker", File: "main.go", Line: 10},
 					},
 				},
@@ -283,11 +443,11 @@ func TestDiagnosticEngine(t *testing.T) {
 				GoroutinesTotal:   150,
 				GoroutinesWaiting: 130,
 			},
-			AnalyzedStacks: []StackSignature{
+			AnalyzedStacks: []model.StackSignature{
 				{
 					ID:    "sig-1",
 					Count: 20,
-					Frames: []StackFrame{
+					Frames: []model.StackFrame{
 						{Function: "main.worker", File: "main.go", Line: 10},
 					},
 				},
@@ -300,6 +460,8 @@ func TestDiagnosticEngine(t *testing.T) {
 		&GrowingStackSignatureRule{},
 		&HighWaitingRatioRule{},
 		&NewStackSignaturesRule{},
+		&MutexContentionRule{},
+		&BlockContentionRule{},
 	)
 
 	findings, err := engine.Analyze(snapshots)
@@ -307,15 +469,16 @@ func TestDiagnosticEngine(t *testing.T) {
 		t.Fatalf("Analyze failed: %v", err)
 	}
 
-	// We expect at least 3 findings:
+	// We expect at least 5 findings:
 	// 1. Sustained goroutine growth
 	// 2. Growing stack signature
 	// 3. High waiting ratio
-	if len(findings) < 3 {
-		t.Errorf("Expected at least 3 findings, got %d", len(findings))
+	// 4. High mutex contention
+	// 5. High blocking time
+	if len(findings) < 5 {
+		t.Errorf("Expected at least 5 findings, got %d", len(findings))
 	}
 
-	// Verify we have findings from different rules
 	ruleNames := make(map[string]bool)
 	for _, f := range findings {
 		ruleNames[f.RuleName] = true
@@ -329,5 +492,11 @@ func TestDiagnosticEngine(t *testing.T) {
 	}
 	if !ruleNames["high_waiting_ratio"] {
 		t.Error("Expected finding from high_waiting_ratio rule")
+	}
+	if !ruleNames["high_mutex_contention"] {
+		t.Error("Expected finding from high_mutex_contention rule")
+	}
+	if !ruleNames["high_blocking_time"] {
+		t.Error("Expected finding from high_blocking_time rule")
 	}
 }
