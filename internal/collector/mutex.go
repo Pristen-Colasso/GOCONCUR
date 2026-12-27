@@ -40,12 +40,6 @@ func CollectMutexProfile(ctx context.Context, debug int) *MutexProfile {
 		return prof
 	}
 
-	// Check if profiling was enabled
-	if profile.Count() == 0 {
-		prof.Err = fmt.Errorf("mutex profile is empty (profiling may not be enabled)")
-		return prof
-	}
-
 	err := profile.WriteTo(&buf, debug)
 	if err != nil {
 		prof.Err = fmt.Errorf("failed to write mutex profile: %w", err)
