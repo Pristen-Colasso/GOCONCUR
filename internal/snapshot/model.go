@@ -7,7 +7,6 @@ import (
 	"github.com/Pristen-Colasso/GOCONCUR/internal/model"
 )
 
-// ApplicationInfo holds metadata about the monitored application.
 type ApplicationInfo struct {
 	Name      string
 	Version   string
@@ -15,14 +14,12 @@ type ApplicationInfo struct {
 	PID       int
 }
 
-// CollectionMetadata holds information about the snapshot collection process itself.
 type CollectionMetadata struct {
 	CollectionDuration time.Duration
 	CollectorVersion   string
-	Errors             []string // Records partial failures (e.g., metrics OK, profile failed)
+	Errors             []string
 }
 
-// Snapshot represents a complete, structured observation of the runtime state.
 type Snapshot struct {
 	ID        string
 	Timestamp time.Time
@@ -31,23 +28,27 @@ type Snapshot struct {
 	Runtime     *model.RuntimeMetrics
 
 	GoroutineProfile *collector.GoroutineProfile
+	MutexProfile     *collector.MutexProfile // Phase 7
+	BlockProfile     *collector.BlockProfile // Phase 7
+
 	AnalyzedStacks   []model.StackSignature
+	MutexContentions []model.MutexContention // Phase 7
+	BlockContentions []model.BlockContention // Phase 7
 
 	Collection CollectionMetadata
 }
 
-// ToView converts a Snapshot to the lightweight representation used by rules.
 func (s *Snapshot) ToView() *model.SnapshotView {
 	return &model.SnapshotView{
-		ID:             s.ID,
-		Timestamp:      s.Timestamp,
-		Runtime:        s.Runtime,
-		AnalyzedStacks: s.AnalyzedStacks,
+		ID:               s.ID,
+		Timestamp:        s.Timestamp,
+		Runtime:          s.Runtime,
+		AnalyzedStacks:   s.AnalyzedStacks,
+		MutexContentions: s.MutexContentions,
+		BlockContentions: s.BlockContentions,
 	}
 }
 
-// SnapshotSummary is a lightweight representation used for listing snapshots
-// without loading the heavy profile data into memory.
 type SnapshotSummary struct {
 	ID              string
 	Timestamp       time.Time
