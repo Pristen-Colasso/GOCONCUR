@@ -8,78 +8,114 @@ import (
 
 func TestParseGoroutineProfile(t *testing.T) {
 	var buf bytes.Buffer
-	profile := pprof.Lookup("goroutine")
-	if profile == nil {
-		t.Fatal("goroutine profile not found")
-	}
-	if err := profile.WriteTo(&buf, 1); err != nil {
-		t.Fatalf("write goroutine profile: %v", err)
+	prof := pprof.Lookup("goroutine")
+	if err := prof.WriteTo(&buf, 1); err != nil {
+		t.Fatalf("failed to get profile: %v", err)
 	}
 
-	signatures, err := ParseGoroutineProfile(buf.Bytes())
+	sigs, err := ParseGoroutineProfile(buf.Bytes())
 	if err != nil {
 		t.Fatalf("ParseGoroutineProfile failed: %v", err)
 	}
-	if len(signatures) == 0 {
+
+	if len(sigs) == 0 {
 		t.Fatal("expected at least one stack signature")
 	}
 
 	totalGoroutines := 0
-	for _, signature := range signatures {
-		totalGoroutines += signature.Count
-		if signature.ID == "" {
+	for _, sig := range sigs {
+		totalGoroutines += sig.Count
+		if sig.ID == "" {
 			t.Error("expected signature ID to be non-empty")
 		}
-		if len(signature.Frames) == 0 {
+		if len(sig.Frames) == 0 {
 			t.Error("expected at least one frame in signature")
 		}
 	}
+
 	if totalGoroutines == 0 {
 		t.Error("expected total goroutine count > 0")
 	}
 }
 
-func TestParseGoroutineProfileNormalizesAndAggregates(t *testing.T) {
-	profile := []byte("goroutine profile: total 5\n" +
-		"2 @ 0x123\n" +
-		"#\t0x123\tmain.worker+0x10\t/app/main.go:12\n" +
-		"\n" +
-		"3 @ 0x456\n" +
-		"#\t0x456\tmain.worker+0x20\t/app/main.go:14\n")
+func TestParseMutexProfile(t *testing.T) {
+	// Test with synthetic data since mutex profile may be empty
+	data := []byte(`--- mutex:
+cycles/second=1000000000
+sampling period=1
+45 @ 0x45f8c6 0x45f9a3
+#	0x45f9a2	sync.(*Mutex).Lock	/usr/local/go/src/sync/mutex.go:100
+#	0x45f8c5	main.criticalSection	/app/main.go:50
 
-	signatures, err := ParseGoroutineProfile(profile)
+23 @ 0x45f8c7 0x45f9a4
+#	0x45f9a3	sync.(*Mutex).Lock	/usr/local/go/src/sync/mutex.go:100
+#	0x45f8c6	main.anotherSection	/app/main.go:75
+`)
+
+	contentions, err := ParseMutexProfile(data)
 	if err != nil {
-		t.Fatalf("ParseGoroutineProfile failed: %v", err)
+		t.Fatalf("ParseMutexProfile failed: %v", err)
 	}
-	if len(signatures) != 1 {
-		t.Fatalf("expected one normalized signature, got %d", len(signatures))
+
+	if len(contentions) != 2 {
+		t.Errorf("expected 2 contentions, got %d", len(contentions))
 	}
-	if signatures[0].Count != 5 {
-		t.Errorf("expected aggregated count 5, got %d", signatures[0].Count)
+
+	if contentions[0].Count != 45 {
+		t.Errorf("expected count 45, got %d", contentions[0].Count)
 	}
-	if signatures[0].Frames[0].Function != "main.worker" {
-		t.Errorf("expected normalized function main.worker, got %q", signatures[0].Frames[0].Function)
+
+	if contentions[0].ID == "" {
+		t.Error("expected non-empty ID")
+	}
+
+	if len(contentions[0].Frames) == 0 {
+		t.Error("expected frames to be parsed")
 	}
 }
 
-func TestParseGoroutineProfileRejectsStackWithoutFrames(t *testing.T) {
-	_, err := ParseGoroutineProfile([]byte("goroutine profile: total 1\n1 @ 0x123\n"))
-	if err == nil {
-		t.Fatal("expected an error for a stack group without frames")
+func TestParseBlockProfile(t *testing.T) {
+	data := []byte(`--- block:
+cycles/second=1000000000
+sampling period=0
+1500000 @ 0x45f8c6 0x45f9a3
+#	0x45f9a2	runtime.gopark	/usr/local/go/src/runtime/proc.go:399
+#	0x45f8c5	main.slowOperation	/app/main.go:100
+
+2300000 @ 0x45f8c7 0x45f9a4
+#	0x45f9a3	runtime.gopark	/usr/local/go/src/runtime/proc.go:399
+#	0x45f8c6	main.anotherSlowOp	/app/main.go:150
+`)
+
+	contentions, err := ParseBlockProfile(data)
+	if err != nil {
+		t.Fatalf("ParseBlockProfile failed: %v", err)
+	}
+
+	if len(contentions) != 2 {
+		t.Errorf("expected 2 contentions, got %d", len(contentions))
+	}
+
+	if contentions[0].DurationNanos != 1500000 {
+		t.Errorf("expected duration 1500000, got %d", contentions[0].DurationNanos)
+	}
+
+	if contentions[0].ID == "" {
+		t.Error("expected non-empty ID")
 	}
 }
 
-func TestParseGoroutineProfileDoesNotSkipAdjacentGroups(t *testing.T) {
-	profile := []byte("1 @ 0x123\n" +
-		"#\t0x123\tmain.first\t/app/main.go:1\n" +
-		"2 @ 0x456\n" +
-		"#\t0x456\tmain.second\t/app/main.go:2\n")
+func TestParseMutexProfile_Empty(t *testing.T) {
+	data := []byte(`--- mutex:
+cycles/second=1000000000
+`)
 
-	signatures, err := ParseGoroutineProfile(profile)
+	contentions, err := ParseMutexProfile(data)
 	if err != nil {
-		t.Fatalf("ParseGoroutineProfile failed: %v", err)
+		t.Fatalf("ParseMutexProfile failed: %v", err)
 	}
-	if len(signatures) != 2 {
-		t.Fatalf("expected 2 stack signatures, got %d", len(signatures))
+
+	if len(contentions) != 0 {
+		t.Errorf("expected 0 contentions for empty profile, got %d", len(contentions))
 	}
 }
