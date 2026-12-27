@@ -605,3 +605,97 @@ func shortSignatureID(id string) string {
 	}
 	return id
 }
+
+// ============================================================================
+// Rule 7: Worker Pool Saturation (NEW in Phase 11)
+// ============================================================================
+
+// WorkerPoolSaturationRule detects when a worker pool's queue is consistently
+// high relative to its active workers, indicating a bottleneck.
+type WorkerPoolSaturationRule struct {
+	MinQueueDepth         int     // Minimum queued tasks to flag (default: 10)
+	MinQueueToWorkerRatio float64 // Minimum ratio of queued/active to flag (default: 5.0)
+}
+
+func (r *WorkerPoolSaturationRule) Name() string {
+	return "worker_pool_saturation"
+}
+
+func (r *WorkerPoolSaturationRule) defaults() {
+	if r.MinQueueDepth == 0 {
+		r.MinQueueDepth = 10
+	}
+	if r.MinQueueToWorkerRatio == 0 {
+		r.MinQueueToWorkerRatio = 5.0
+	}
+}
+
+func (r *WorkerPoolSaturationRule) Evaluate(snapshots []*model.SnapshotView) ([]model.Finding, error) {
+	r.defaults()
+
+	if len(snapshots) == 0 {
+		return nil, nil
+	}
+
+	latest := snapshots[len(snapshots)-1]
+	if latest.AppMetrics == nil || len(latest.AppMetrics.WorkerPools) == 0 {
+		return nil, nil // No app metrics to analyze
+	}
+
+	var saturatedPools []model.WorkerPoolMetrics
+	for _, pool := range latest.AppMetrics.WorkerPools {
+		if pool.QueuedTasks >= r.MinQueueDepth {
+			ratio := 0.0
+			if pool.ActiveWorkers > 0 {
+				ratio = float64(pool.QueuedTasks) / float64(pool.ActiveWorkers)
+			}
+			if ratio >= r.MinQueueToWorkerRatio {
+				saturatedPools = append(saturatedPools, *pool)
+			}
+		}
+	}
+
+	if len(saturatedPools) == 0 {
+		return nil, nil
+	}
+
+	// Sort by queue depth descending
+	sort.Slice(saturatedPools, func(i, j int) bool {
+		return saturatedPools[i].QueuedTasks > saturatedPools[j].QueuedTasks
+	})
+
+	var evidence []string
+	for _, pool := range saturatedPools {
+		ratio := 0.0
+		if pool.ActiveWorkers > 0 {
+			ratio = float64(pool.QueuedTasks) / float64(pool.ActiveWorkers)
+		}
+		evidence = append(evidence, fmt.Sprintf("Pool '%s': %d queued, %d active (ratio: %.1f)",
+			pool.Name, pool.QueuedTasks, pool.ActiveWorkers, ratio))
+	}
+
+	id, err := generateFindingID()
+	if err != nil {
+		return nil, err
+	}
+
+	finding := model.Finding{
+		ID:         id,
+		Title:      fmt.Sprintf("Worker pool saturation detected (%d pools)", len(saturatedPools)),
+		Severity:   model.SeverityHigh,
+		Confidence: model.ConfidenceHigh,
+		Description: fmt.Sprintf(
+			"Detected %d worker pool(s) where the queued task depth is consistently high relative to active workers.",
+			len(saturatedPools),
+		),
+		WhyItMatters:           "When a worker pool's queue grows faster than workers can process tasks, it indicates a bottleneck. This leads to increased latency, potential memory growth from queued items, and eventual system degradation.",
+		Evidence:               evidence,
+		SnapshotIDs:            []string{latest.ID},
+		SuggestedInvestigation: "1. Check if the task production rate has suddenly increased. 2. Profile the worker function to see if task processing time has increased (e.g., slow database queries). 3. Consider scaling the number of workers or implementing backpressure to the task producer.",
+		Limitations:            "This rule evaluates a single snapshot. A temporary spike in queue depth is normal during load bursts. Correlate with historical snapshots to confirm sustained saturation.",
+		RuleName:               r.Name(),
+		Timestamp:              latest.Timestamp,
+	}
+
+	return []model.Finding{finding}, nil
+}
