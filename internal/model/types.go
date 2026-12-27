@@ -22,6 +22,19 @@ type RuntimeMetrics struct {
 	HeapObjects    uint64
 }
 
+type WorkerPoolMetrics struct {
+	Name           string
+	ActiveWorkers  int
+	QueuedTasks    int
+	CompletedTasks int
+	FailedTasks    int
+	AvgDurationMs  float64
+	LastUpdated    time.Time
+}
+type AppMetrics struct {
+	WorkerPools map[string]*WorkerPoolMetrics
+}
+
 // ============================================================================
 // Stack Analysis
 // ============================================================================
@@ -100,12 +113,11 @@ type Finding struct {
 // ============================================================================
 
 type SnapshotView struct {
-	ID             string
-	Timestamp      time.Time
-	Runtime        *RuntimeMetrics
-	AnalyzedStacks []StackSignature
-
-	// Phase 7 additions
+	ID               string
+	Timestamp        time.Time
+	Runtime          *RuntimeMetrics
+	AnalyzedStacks   []StackSignature
 	MutexContentions []MutexContention
 	BlockContentions []BlockContention
+	AppMetrics       *AppMetrics
 }
