@@ -2,7 +2,6 @@ package collector
 
 import (
 	"context"
-	"strings"
 	"testing"
 )
 
@@ -10,10 +9,11 @@ func TestCollectBlockProfile_Disabled(t *testing.T) {
 	ctx := context.Background()
 	prof := CollectBlockProfile(ctx, 1)
 
-	if prof.Err == nil && len(prof.Data) > 0 {
-		if !strings.Contains(string(prof.Data), "block profile:") {
-			t.Error("Expected block profile header in data")
-		}
+	if prof.Err != nil {
+		t.Fatalf("CollectBlockProfile returned an error for an empty profile: %v", prof.Err)
+	}
+	if len(prof.Data) == 0 {
+		t.Fatal("expected serialized block profile data")
 	}
 }
 
@@ -35,7 +35,10 @@ func TestCollectBlockProfile_Enabled(t *testing.T) {
 	ctx := context.Background()
 	prof := CollectBlockProfile(ctx, 1)
 
-	if prof.Err != nil && strings.Contains(prof.Err.Error(), "not be enabled") {
-		t.Errorf("Unexpected error about profiling not enabled: %v", prof.Err)
+	if prof.Err != nil {
+		t.Fatalf("CollectBlockProfile returned an error: %v", prof.Err)
+	}
+	if len(prof.Data) == 0 {
+		t.Fatal("expected serialized block profile data")
 	}
 }

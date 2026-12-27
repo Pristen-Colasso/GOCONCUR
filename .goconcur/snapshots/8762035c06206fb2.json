@@ -1,0 +1,33 @@
+{
+  "ID": "8762035c06206fb2",
+  "Timestamp": "2026-12-26T19:52:26.034026791+05:30",
+  "Application": {
+    "Name": "goconcur-demo",
+    "Version": "0.1.0",
+    "GoVersion": "go1.26.10-X:nodwarf5",
+    "PID": 812704
+  },
+  "Runtime": {
+    "CollectionTime": "2026-12-26T19:52:26.034153178+05:30",
+    "CollectionDuration": 409206,
+    "NumCPU": 16,
+    "GOMAXPROCS": 16,
+    "GoroutinesTotal": 8,
+    "GoroutinesRunnable": 0,
+    "GoroutinesRunning": 1,
+    "GoroutinesWaiting": 6,
+    "HeapAllocBytes": 354704,
+    "HeapObjects": 377
+  },
+  "GoroutineProfile": {
+    "CaptureTime": "2026-12-26T19:52:26.034562635+05:30",
+    "DebugLevel": 1,
+    "Data": "Z29yb3V0aW5lIHByb2ZpbGU6IHRvdGFsIDIKMSBAIDB4NDFlMjg5IDB4NDg1YTk4IDB4NGQ3Y2IzIDB4NDhhZDgxCiMJMHg0ODVhOTcJb3Mvc2lnbmFsLnNpZ25hbF9yZWN2KzB4OTcJL3Vzci9saWIvZ29sYW5nL3NyYy9ydW50aW1lL3NpZ3F1ZXVlLmdvOjE1MgojCTB4NGQ3Y2IyCW9zL3NpZ25hbC5sb29wKzB4MTIJCS91c3IvbGliL2dvbGFuZy9zcmMvb3Mvc2lnbmFsL3NpZ25hbF91bml4LmdvOjIzCgoxIEAgMHg0NDViNTEgMHg0ODMyZGQgMHg0ZWVjZDEgMHg0ZWViMDUgMHg0ZWI5ODkgMHg1MDE5MmEgMHg1M2E2YWMgMHg1M2JjNTQgMHg0NTAwMzUgMHg0OGFkODEKIwkweDRlZWNkMAlydW50aW1lL3Bwcm9mLndyaXRlUnVudGltZVByb2ZpbGUrMHhiMAkJCQkJCQkvdXNyL2xpYi9nb2xhbmcvc3JjL3J1bnRpbWUvcHByb2YvcHByb2YuZ286ODUxCiMJMHg0ZWViMDQJcnVudGltZS9wcHJvZi53cml0ZUdvcm91dGluZSsweDQ0CQkJCQkJCS91c3IvbGliL2dvbGFuZy9zcmMvcnVudGltZS9wcHJvZi9wcHJvZi5nbzo3ODQKIwkweDRlYjk4OAlydW50aW1lL3Bwcm9mLigqUHJvZmlsZSkuV3JpdGVUbysweDE0OAkJCQkJCQkvdXNyL2xpYi9nb2xhbmcvc3JjL3J1bnRpbWUvcHByb2YvcHByb2YuZ286NDA4CiMJMHg1MDE5MjkJZ2l0aHViLmNvbS9QcmlzdGVuLUNvbGFzc28vR09DT05DVVIvaW50ZXJuYWwvY29sbGVjdG9yLkNvbGxlY3RHb3JvdXRpbmVQcm9maWxlKzB4MTY5CS9ob21lL2t1c2gvZ29jb25jdXIvaW50ZXJuYWwvY29sbGVjdG9yL3Byb2ZpbGUuZ286NDcKIwkweDUzYTZhYglnaXRodWIuY29tL1ByaXN0ZW4tQ29sYXNzby9HT0NPTkNVUi9pbnRlcm5hbC9zbmFwc2hvdC5DYXB0dXJlKzB4MzhiCQkJL2hvbWUva3VzaC9nb2NvbmN1ci9pbnRlcm5hbC9zbmFwc2hvdC9jYXB0dXJlLmdvOjU5CiMJMHg1M2JjNTMJbWFpbi5tYWluKzB4MWYzCQkJCQkJCQkJCS9ob21lL2t1c2gvZ29jb25jdXIvY21kL2dvY29uY3VyL21haW4uZ286MzAKIwkweDQ1MDAzNAlydW50aW1lLm1haW4rMHgyZDQJCQkJCQkJCQkvdXNyL2xpYi9nb2xhbmcvc3JjL3J1bnRpbWUvcHJvYy5nbzoyOTAKCg==",
+    "Err": null
+  },
+  "Collection": {
+    "CollectionDuration": 676046,
+    "CollectorVersion": "0.1.0",
+    "Errors": null
+  }
+}

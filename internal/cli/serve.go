@@ -25,6 +25,8 @@ func (a *App) runServe(args []string) int {
 		&analyzer.NewStackSignaturesRule{},
 		&analyzer.MutexContentionRule{},
 		&analyzer.BlockContentionRule{},
+		&analyzer.WorkerPoolSaturationRule{},
+		&analyzer.AnomalousMetricDeviationRule{}, // NEW
 	)
 
 	srv := server.New(server.Config{

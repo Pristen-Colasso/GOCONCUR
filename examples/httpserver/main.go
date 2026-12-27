@@ -22,26 +22,24 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	// Start metrics reporter
 	go reportMetrics(ctx)
 
-	// Start worker pool
 	var wg sync.WaitGroup
-	for i := 0; i < 5; i++ {
-		wg.Add(1)
-		go func(id int) {
-			defer wg.Done()
-			worker(ctx, id)
-		}(i)
-	}
+	startWorkerPool(ctx, 5, &wg)
 
-	// Start HTTP server
-	http.HandleFunc("/", handler)
-	http.HandleFunc("/task", taskHandler)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", handler)
+	mux.HandleFunc("/task", taskHandler)
+
+	server := &http.Server{
+		Addr:    ":8081",
+		Handler: mux,
+	}
 
 	fmt.Println("🚀 HTTP server listening on :8081")
 	fmt.Println("   Try: curl http://localhost:8081/task")
-	if err := http.ListenAndServe(":8081", nil); err != nil {
+
+	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		fmt.Printf("Server error: %v\n", err)
 	}
 
@@ -49,30 +47,50 @@ func main() {
 	wg.Wait()
 }
 
-func handler(w http.ResponseWriter, r *http.Request) {
-	fmt.Fprintf(w, "Goconcur HTTP Server Example\n")
+func handler(w http.ResponseWriter, _ *http.Request) {
+	fmt.Fprintln(w, "Goconcur HTTP Server Example")
 	fmt.Fprintf(w, "Active workers: %d\n", atomic.LoadInt64(&activeWorkers))
 	fmt.Fprintf(w, "Queued tasks: %d\n", atomic.LoadInt64(&queuedTasks))
 	fmt.Fprintf(w, "Completed tasks: %d\n", atomic.LoadInt64(&completedTasks))
 }
 
-func taskHandler(w http.ResponseWriter, r *http.Request) {
+func taskHandler(w http.ResponseWriter, _ *http.Request) {
 	atomic.AddInt64(&queuedTasks, 1)
-	fmt.Fprintf(w, "Task queued\n")
+	fmt.Fprintln(w, "Task queued")
 }
 
-func startWorkerPool(ctx context.Context, numWorkers int) {
+func startWorkerPool(ctx context.Context, numWorkers int, wg *sync.WaitGroup) {
 	for i := 0; i < numWorkers; i++ {
+		wg.Add(1)
+
 		go func() {
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				default:
-					time.Sleep(time.Duration(100+rand.Intn(200)) * time.Millisecond)
-				}
-			}
+			defer wg.Done()
+			worker(ctx)
 		}()
+	}
+}
+
+func worker(ctx context.Context) {
+	atomic.AddInt64(&activeWorkers, 1)
+	defer atomic.AddInt64(&activeWorkers, -1)
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		default:
+			if atomic.LoadInt64(&queuedTasks) == 0 {
+				time.Sleep(20 * time.Millisecond)
+				continue
+			}
+
+			if atomic.AddInt64(&queuedTasks, -1) >= 0 {
+				time.Sleep(time.Duration(100+rand.Intn(200)) * time.Millisecond)
+				atomic.AddInt64(&completedTasks, 1)
+			} else {
+				atomic.AddInt64(&queuedTasks, 1)
+			}
+		}
 	}
 }
 

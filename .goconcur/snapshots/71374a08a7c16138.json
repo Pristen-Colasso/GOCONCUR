@@ -1,0 +1,106 @@
+{
+  "ID": "71374a08a7c16138",
+  "Timestamp": "2026-12-28T03:03:41.499393458+05:30",
+  "Application": {
+    "Name": "goconcur-cli",
+    "Version": "0.3.0",
+    "GoVersion": "go1.26.10-X:nodwarf5",
+    "PID": 1231060
+  },
+  "Runtime": {
+    "CollectionTime": "2026-12-28T03:03:41.49954382+05:30",
+    "CollectionDuration": 493014,
+    "NumCPU": 16,
+    "GOMAXPROCS": 16,
+    "GoroutinesTotal": 8,
+    "GoroutinesRunnable": 0,
+    "GoroutinesRunning": 1,
+    "GoroutinesWaiting": 7,
+    "HeapAllocBytes": 377848,
+    "HeapObjects": 553
+  },
+  "GoroutineProfile": {
+    "CaptureTime": "2026-12-28T03:03:41.500037805+05:30",
+    "DebugLevel": 1,
+    "Data": "Z29yb3V0aW5lIHByb2ZpbGU6IHRvdGFsIDEKMSBAIDB4NDQ5MGYxIDB4NDg3YzVkIDB4NTI2ODcxIDB4NTI2NmE1IDB4NTIzNTI5IDB4NTNiNGFhIDB4NTVjNzVlIDB4NjhjMTEwIDB4NjhiZDlkIDB4Njg5YjUyIDB4NjhmY2Y2IDB4NDUzZDc1IDB4NDkwNzIxCiMJMHg1MjY4NzAJcnVudGltZS9wcHJvZi53cml0ZVJ1bnRpbWVQcm9maWxlKzB4YjAJCQkJCQkJL3Vzci9saWIvZ29sYW5nL3NyYy9ydW50aW1lL3Bwcm9mL3Bwcm9mLmdvOjg1MQojCTB4NTI2NmE0CXJ1bnRpbWUvcHByb2Yud3JpdGVHb3JvdXRpbmUrMHg0NAkJCQkJCQkvdXNyL2xpYi9nb2xhbmcvc3JjL3J1bnRpbWUvcHByb2YvcHByb2YuZ286Nzg0CiMJMHg1MjM1MjgJcnVudGltZS9wcHJvZi4oKlByb2ZpbGUpLldyaXRlVG8rMHgxNDgJCQkJCQkJL3Vzci9saWIvZ29sYW5nL3NyYy9ydW50aW1lL3Bwcm9mL3Bwcm9mLmdvOjQwOAojCTB4NTNiNGE5CWdpdGh1Yi5jb20vUHJpc3Rlbi1Db2xhc3NvL0dPQ09OQ1VSL2ludGVybmFsL2NvbGxlY3Rvci5Db2xsZWN0R29yb3V0aW5lUHJvZmlsZSsweDE2OQkvaG9tZS9rdXNoL2dvY29uY3VyL2ludGVybmFsL2NvbGxlY3Rvci9wcm9maWxlLmdvOjQ3CiMJMHg1NWM3NWQJZ2l0aHViLmNvbS9QcmlzdGVuLUNvbGFzc28vR09DT05DVVIvaW50ZXJuYWwvc25hcHNob3QuQ2FwdHVyZSsweDQzZAkJCS9ob21lL2t1c2gvZ29jb25jdXIvaW50ZXJuYWwvc25hcHNob3QvY2FwdHVyZS5nbzo4NQojCTB4NjhjMTBmCWdpdGh1Yi5jb20vUHJpc3Rlbi1Db2xhc3NvL0dPQ09OQ1VSL2ludGVybmFsL2NsaS4oKkFwcCkucnVuU25hcHNob3RDYXB0dXJlKzB4ZWYJCS9ob21lL2t1c2gvZ29jb25jdXIvaW50ZXJuYWwvY2xpL3NuYXBzaG90LmdvOjU4CiMJMHg2OGJkOWMJZ2l0aHViLmNvbS9QcmlzdGVuLUNvbGFzc28vR09DT05DVVIvaW50ZXJuYWwvY2xpLigqQXBwKS5ydW5TbmFwc2hvdCsweDljCQkvaG9tZS9rdXNoL2dvY29uY3VyL2ludGVybmFsL2NsaS9zbmFwc2hvdC5nbzoyMwojCTB4Njg5YjUxCWdpdGh1Yi5jb20vUHJpc3Rlbi1Db2xhc3NvL0dPQ09OQ1VSL2ludGVybmFsL2NsaS4oKkFwcCkuUnVuKzB4MWYxCQkJL2hvbWUva3VzaC9nb2NvbmN1ci9pbnRlcm5hbC9jbGkvY2xpLmdvOjU4CiMJMHg2OGZjZjUJbWFpbi5tYWluKzB4NTUJCQkJCQkJCQkJL2hvbWUva3VzaC9nb2NvbmN1ci9jbWQvZ29jb25jdXIvbWFpbi5nbzoxMwojCTB4NDUzZDc0CXJ1bnRpbWUubWFpbisweDJkNAkJCQkJCQkJCS91c3IvbGliL2dvbGFuZy9zcmMvcnVudGltZS9wcm9jLmdvOjI5MAoK",
+    "Err": null
+  },
+  "MutexProfile": {
+    "CaptureTime": "2026-12-28T03:03:41.500200791+05:30",
+    "DebugLevel": 1,
+    "Data": "LS0tIG11dGV4OgpjeWNsZXMvc2Vjb25kPTMyOTM2MTI1NDMKc2FtcGxpbmcgcGVyaW9kPTAK",
+    "Err": null
+  },
+  "BlockProfile": {
+    "CaptureTime": "2026-12-28T03:03:41.503498118+05:30",
+    "DebugLevel": 1,
+    "Data": "LS0tIGNvbnRlbnRpb246CmN5Y2xlcy9zZWNvbmQ9MzI5MzYxMjU0Mwo=",
+    "Err": null
+  },
+  "AnalyzedStacks": [
+    {
+      "ID": "4160126b0cbd1186",
+      "Count": 1,
+      "Frames": [
+        {
+          "Function": "runtime/pprof.writeRuntimeProfile+0xb0",
+          "File": "",
+          "Line": 0
+        },
+        {
+          "Function": "runtime/pprof.writeGoroutine+0x44",
+          "File": "",
+          "Line": 0
+        },
+        {
+          "Function": "runtime/pprof.(*Profile).WriteTo+0x148",
+          "File": "",
+          "Line": 0
+        },
+        {
+          "Function": "github.com/Pristen-Colasso/GOCONCUR/internal/collector.CollectGoroutineProfile+0x169",
+          "File": "/home/kush/goconcur/internal/collector/profile.go",
+          "Line": 47
+        },
+        {
+          "Function": "github.com/Pristen-Colasso/GOCONCUR/internal/snapshot.Capture+0x43d",
+          "File": "",
+          "Line": 0
+        },
+        {
+          "Function": "github.com/Pristen-Colasso/GOCONCUR/internal/cli.(*App).runSnapshotCapture+0xef",
+          "File": "",
+          "Line": 0
+        },
+        {
+          "Function": "github.com/Pristen-Colasso/GOCONCUR/internal/cli.(*App).runSnapshot+0x9c",
+          "File": "",
+          "Line": 0
+        },
+        {
+          "Function": "github.com/Pristen-Colasso/GOCONCUR/internal/cli.(*App).Run+0x1f1",
+          "File": "",
+          "Line": 0
+        },
+        {
+          "Function": "main.main+0x55",
+          "File": "",
+          "Line": 0
+        },
+        {
+          "Function": "runtime.main+0x2d4",
+          "File": "",
+          "Line": 0
+        }
+      ]
+    }
+  ],
+  "MutexContentions": null,
+  "BlockContentions": null,
+  "AppMetrics": null,
+  "Collection": {
+    "CollectionDuration": 4149694,
+    "CollectorVersion": "0.2.0",
+    "Errors": null
+  }
+}

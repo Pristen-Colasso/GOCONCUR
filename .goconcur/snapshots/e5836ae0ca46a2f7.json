@@ -1,0 +1,92 @@
+{
+  "ID": "e5836ae0ca46a2f7",
+  "Timestamp": "2026-12-26T23:03:43.567971101+05:30",
+  "Application": {
+    "Name": "goconcur-demo",
+    "Version": "0.1.0",
+    "GoVersion": "go1.26.10-X:nodwarf5",
+    "PID": 868177
+  },
+  "Runtime": {
+    "CollectionTime": "2026-12-26T23:03:43.568030482+05:30",
+    "CollectionDuration": 554569,
+    "NumCPU": 16,
+    "GOMAXPROCS": 16,
+    "GoroutinesTotal": 8,
+    "GoroutinesRunnable": 0,
+    "GoroutinesRunning": 1,
+    "GoroutinesWaiting": 6,
+    "HeapAllocBytes": 359584,
+    "HeapObjects": 428
+  },
+  "GoroutineProfile": {
+    "CaptureTime": "2026-12-26T23:03:43.568585372+05:30",
+    "DebugLevel": 1,
+    "Data": "Z29yb3V0aW5lIHByb2ZpbGU6IHRvdGFsIDIKMSBAIDB4NDFlMzQ5IDB4NDg1YjU4IDB4NGQ3ZTkzIDB4NDhhZTQxCiMJMHg0ODViNTcJb3Mvc2lnbmFsLnNpZ25hbF9yZWN2KzB4OTcJL3Vzci9saWIvZ29sYW5nL3NyYy9ydW50aW1lL3NpZ3F1ZXVlLmdvOjE1MgojCTB4NGQ3ZTkyCW9zL3NpZ25hbC5sb29wKzB4MTIJCS91c3IvbGliL2dvbGFuZy9zcmMvb3Mvc2lnbmFsL3NpZ25hbF91bml4LmdvOjIzCgoxIEAgMHg0NDVjMTEgMHg0ODMzOWQgMHg1MGIzOTEgMHg1MGIxYzUgMHg1MDgwNDkgMHg1MWRmZWEgMHg1M2U4MmYgMHg1NDBkZDQgMHg0NTAwZjUgMHg0OGFlNDEKIwkweDUwYjM5MAlydW50aW1lL3Bwcm9mLndyaXRlUnVudGltZVByb2ZpbGUrMHhiMAkJCQkJCQkvdXNyL2xpYi9nb2xhbmcvc3JjL3J1bnRpbWUvcHByb2YvcHByb2YuZ286ODUxCiMJMHg1MGIxYzQJcnVudGltZS9wcHJvZi53cml0ZUdvcm91dGluZSsweDQ0CQkJCQkJCS91c3IvbGliL2dvbGFuZy9zcmMvcnVudGltZS9wcHJvZi9wcHJvZi5nbzo3ODQKIwkweDUwODA0OAlydW50aW1lL3Bwcm9mLigqUHJvZmlsZSkuV3JpdGVUbysweDE0OAkJCQkJCQkvdXNyL2xpYi9nb2xhbmcvc3JjL3J1bnRpbWUvcHByb2YvcHByb2YuZ286NDA4CiMJMHg1MWRmZTkJZ2l0aHViLmNvbS9QcmlzdGVuLUNvbGFzc28vR09DT05DVVIvaW50ZXJuYWwvY29sbGVjdG9yLkNvbGxlY3RHb3JvdXRpbmVQcm9maWxlKzB4MTY5CS9ob21lL2t1c2gvZ29jb25jdXIvaW50ZXJuYWwvY29sbGVjdG9yL3Byb2ZpbGUuZ286NDcKIwkweDUzZTgyZQlnaXRodWIuY29tL1ByaXN0ZW4tQ29sYXNzby9HT0NPTkNVUi9pbnRlcm5hbC9zbmFwc2hvdC5DYXB0dXJlKzB4MzhlCQkJL2hvbWUva3VzaC9nb2NvbmN1ci9pbnRlcm5hbC9zbmFwc2hvdC9jYXB0dXJlLmdvOjYwCiMJMHg1NDBkZDMJbWFpbi5tYWluKzB4MWYzCQkJCQkJCQkJCS9ob21lL2t1c2gvZ29jb25jdXIvY21kL2dvY29uY3VyL21haW4uZ286MzAKIwkweDQ1MDBmNAlydW50aW1lLm1haW4rMHgyZDQJCQkJCQkJCQkvdXNyL2xpYi9nb2xhbmcvc3JjL3J1bnRpbWUvcHJvYy5nbzoyOTAKCg==",
+    "Err": null
+  },
+  "AnalyzedStacks": [
+    {
+      "ID": "2983c3b8183ed1ba",
+      "Count": 1,
+      "Frames": [
+        {
+          "Function": "os/signal.signal_recv",
+          "File": "/usr/lib/golang/src/runtime/sigqueue.go",
+          "Line": 152
+        },
+        {
+          "Function": "os/signal.loop",
+          "File": "",
+          "Line": 0
+        }
+      ]
+    },
+    {
+      "ID": "1b84c41e20d5cd45",
+      "Count": 1,
+      "Frames": [
+        {
+          "Function": "runtime/pprof.writeRuntimeProfile",
+          "File": "",
+          "Line": 0
+        },
+        {
+          "Function": "runtime/pprof.writeGoroutine",
+          "File": "",
+          "Line": 0
+        },
+        {
+          "Function": "runtime/pprof.(*Profile).WriteTo",
+          "File": "",
+          "Line": 0
+        },
+        {
+          "Function": "github.com/Pristen-Colasso/GOCONCUR/internal/collector.CollectGoroutineProfile",
+          "File": "/home/kush/goconcur/internal/collector/profile.go",
+          "Line": 47
+        },
+        {
+          "Function": "github.com/Pristen-Colasso/GOCONCUR/internal/snapshot.Capture",
+          "File": "",
+          "Line": 0
+        },
+        {
+          "Function": "main.main",
+          "File": "",
+          "Line": 0
+        },
+        {
+          "Function": "runtime.main",
+          "File": "",
+          "Line": 0
+        }
+      ]
+    }
+  ],
+  "Collection": {
+    "CollectionDuration": 859591,
+    "CollectorVersion": "0.1.0",
+    "Errors": null
+  }
+}

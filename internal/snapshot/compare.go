@@ -2,10 +2,10 @@ package snapshot
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"time"
 
+	"github.com/Pristen-Colasso/GOCONCUR/internal/analyzer"
 	"github.com/Pristen-Colasso/GOCONCUR/internal/model"
 )
 
@@ -98,21 +98,36 @@ func Compare(a, b *Snapshot) (*Comparison, error) {
 	}
 
 	// Goroutine profile comparison
+	signaturesA, signaturesB := a.AnalyzedStacks, b.AnalyzedStacks
 	if a.GoroutineProfile == nil {
 		c.ProfileDiff.ProfileAMissing = true
 	} else {
-		c.ProfileDiff.UniqueStacksA = len(a.AnalyzedStacks)
+		var err error
+		if signaturesA == nil {
+			signaturesA, err = analyzer.ParseGoroutineProfile(a.GoroutineProfile.Data)
+			if err != nil {
+				return nil, fmt.Errorf("analyze snapshot %q: %w", a.ID, err)
+			}
+		}
+		c.ProfileDiff.UniqueStacksA = len(signaturesA)
 	}
 
 	if b.GoroutineProfile == nil {
 		c.ProfileDiff.ProfileBMissing = true
 	} else {
-		c.ProfileDiff.UniqueStacksB = len(b.AnalyzedStacks)
+		var err error
+		if signaturesB == nil {
+			signaturesB, err = analyzer.ParseGoroutineProfile(b.GoroutineProfile.Data)
+			if err != nil {
+				return nil, fmt.Errorf("analyze snapshot %q: %w", b.ID, err)
+			}
+		}
+		c.ProfileDiff.UniqueStacksB = len(signaturesB)
 	}
 
 	if !c.ProfileDiff.ProfileAMissing && !c.ProfileDiff.ProfileBMissing {
 		c.ProfileDiff.UniqueStacksDelta = c.ProfileDiff.UniqueStacksB - c.ProfileDiff.UniqueStacksA
-		c.ProfileDiff.SignatureDiffs = compareSignatures(a.AnalyzedStacks, b.AnalyzedStacks)
+		c.ProfileDiff.SignatureDiffs = compareSignatures(signaturesA, signaturesB)
 	}
 
 	// Mutex profile comparison (Phase 7)
@@ -403,10 +418,4 @@ func compareBlockContentionSites(a, b []model.BlockContention) []ContentionSiteD
 	})
 
 	return diffs
-}
-
-func countUniqueStacks(data []byte) int {
-	re := regexp.MustCompile(`(?m)^\d+ @ `)
-	matches := re.FindAll(data, -1)
-	return len(matches)
 }

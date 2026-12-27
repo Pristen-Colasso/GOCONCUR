@@ -19,9 +19,9 @@ type Config struct {
 
 // Server wraps the HTTP server and its dependencies.
 type Server struct {
-	cfg                    Config
-	httpServer             *http.Server
-	mux                    *http.ServeMux
+	cfg        Config
+	httpServer *http.Server
+	mux        *http.ServeMux
 }
 
 // New creates a new API server.
@@ -33,12 +33,12 @@ func New(cfg Config) *Server {
 	}
 
 	// Register routes (Go 1.22+ supports method and path matching)
-	mux.HandleFunc("GET /api/v1/status", s.serveStatus)
-	mux.HandleFunc("GET /api/v1/snapshots", s.serveListSnapshots)
-	mux.HandleFunc("GET /api/v1/snapshots/{id}", s.serveGetSnapshot)
-	mux.HandleFunc("GET /api/v1/snapshots/compare", s.serveCompareSnapshots)
-	mux.HandleFunc("GET /api/v1/diagnose", s.serveDiagnose)
-	mux.HandleFunc("GET /api/v1/snapshots/{id}/profile", s.serveGetProfile)
+	mux.HandleFunc("GET /api/v1/status", s.handleStatus)
+	mux.HandleFunc("GET /api/v1/snapshots", s.handleListSnapshots)
+	mux.HandleFunc("GET /api/v1/snapshots/{id}", s.handleGetSnapshot)
+	mux.HandleFunc("GET /api/v1/snapshots/compare", s.handleCompareSnapshots)
+	mux.HandleFunc("GET /api/v1/diagnose", s.handleDiagnose)
+	mux.HandleFunc("GET /api/v1/snapshots/{id}/profile", s.handleGetProfile)
 
 	// Apply CORS middleware
 	handler := corsMiddleware(s.mux, cfg.AllowedOrigins)

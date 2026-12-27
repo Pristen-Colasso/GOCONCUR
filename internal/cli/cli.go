@@ -121,4 +121,5 @@ func (a *App) printUsage() {
 	fmt.Fprintln(a.Stdout)
 	fmt.Fprintln(a.Stdout, "Environment Variables:")
 	fmt.Fprintln(a.Stdout, "  GOCONCUR_STORAGE_DIR  Default snapshot storage directory")
+	fmt.Fprintln(a.Stdout, "  baseline              Show current statistical baselines")
 }
