@@ -22,12 +22,6 @@ type Server struct {
 	cfg                    Config
 	httpServer             *http.Server
 	mux                    *http.ServeMux
-	handleStatus           func(w http.ResponseWriter, r *http.Request)
-	handleListSnapshots    func(w http.ResponseWriter, r *http.Request)
-	handleGetSnapshot      func(w http.ResponseWriter, r *http.Request)
-	handleCompareSnapshots func(w http.ResponseWriter, r *http.Request)
-	handleDiagnose         func(w http.ResponseWriter, r *http.Request)
-	handleGetProfile       func(w http.ResponseWriter, r *http.Request)
 }
 
 // New creates a new API server.
