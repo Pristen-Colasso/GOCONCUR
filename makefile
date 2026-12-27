@@ -1,5 +1,3 @@
-### File 2: `Makefile` (NEW)
-
 ```makefile
 .PHONY: build test test-race bench clean install dashboard dashboard-dev serve fmt vet check version
 
