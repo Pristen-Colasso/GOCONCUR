@@ -35,6 +35,8 @@ type Snapshot struct {
 	MutexContentions []model.MutexContention // Phase 7
 	BlockContentions []model.BlockContention // Phase 7
 
+	AppMetrics *model.AppMetrics
+
 	Collection CollectionMetadata
 }
 
@@ -46,6 +48,7 @@ func (s *Snapshot) ToView() *model.SnapshotView {
 		AnalyzedStacks:   s.AnalyzedStacks,
 		MutexContentions: s.MutexContentions,
 		BlockContentions: s.BlockContentions,
+		AppMetrics:       s.AppMetrics,
 	}
 }
 
