@@ -1,6 +1,8 @@
 package analyzer
 
 import (
+	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -572,4 +574,182 @@ func TestWorkerPoolSaturationRule_NoAppMetrics(t *testing.T) {
 // Helper function
 func contains(s, substr string) bool {
 	return len(s) >= len(substr) && (s == substr || len(s) > 0 && (s[:len(substr)] == substr || contains(s[1:], substr)))
+}
+
+// ... (keep all existing tests) ...
+
+func TestCalculateBaseline(t *testing.T) {
+	snapshots := []*model.SnapshotView{
+		{ID: "1", Timestamp: time.Now(), Runtime: &model.RuntimeMetrics{GoroutinesTotal: 100}},
+		{ID: "2", Timestamp: time.Now(), Runtime: &model.RuntimeMetrics{GoroutinesTotal: 105}},
+		{ID: "3", Timestamp: time.Now(), Runtime: &model.RuntimeMetrics{GoroutinesTotal: 98}},
+		{ID: "4", Timestamp: time.Now(), Runtime: &model.RuntimeMetrics{GoroutinesTotal: 102}},
+		{ID: "5", Timestamp: time.Now(), Runtime: &model.RuntimeMetrics{GoroutinesTotal: 100}},
+		{ID: "6", Timestamp: time.Now(), Runtime: &model.RuntimeMetrics{GoroutinesTotal: 103}},
+		{ID: "7", Timestamp: time.Now(), Runtime: &model.RuntimeMetrics{GoroutinesTotal: 99}},
+		{ID: "8", Timestamp: time.Now(), Runtime: &model.RuntimeMetrics{GoroutinesTotal: 101}},
+		{ID: "9", Timestamp: time.Now(), Runtime: &model.RuntimeMetrics{GoroutinesTotal: 104}},
+		{ID: "10", Timestamp: time.Now(), Runtime: &model.RuntimeMetrics{GoroutinesTotal: 100}},
+	}
+
+	baseline := CalculateBaseline(snapshots, 10)
+	if baseline == nil {
+		t.Fatal("Expected baseline to be calculated")
+	}
+
+	if baseline.GoroutinesTotal.SampleSize != 10 {
+		t.Errorf("Expected sample size 10, got %d", baseline.GoroutinesTotal.SampleSize)
+	}
+
+	// Mean should be approximately 101.2
+	if baseline.GoroutinesTotal.Mean < 100 || baseline.GoroutinesTotal.Mean > 102 {
+		t.Errorf("Expected mean around 101, got %.2f", baseline.GoroutinesTotal.Mean)
+	}
+
+	// StdDev should be small (values are close together)
+	if baseline.GoroutinesTotal.StdDev > 5 {
+		t.Errorf("Expected small stddev, got %.2f", baseline.GoroutinesTotal.StdDev)
+	}
+}
+
+func TestCalculateBaseline_InsufficientSamples(t *testing.T) {
+	snapshots := []*model.SnapshotView{
+		{ID: "1", Timestamp: time.Now(), Runtime: &model.RuntimeMetrics{GoroutinesTotal: 100}},
+		{ID: "2", Timestamp: time.Now(), Runtime: &model.RuntimeMetrics{GoroutinesTotal: 105}},
+	}
+
+	baseline := CalculateBaseline(snapshots, 10)
+	if baseline != nil {
+		t.Error("Expected nil baseline for insufficient samples")
+	}
+}
+
+func TestCalculateZScore(t *testing.T) {
+	baseline := MetricBaseline{
+		Mean:   100.0,
+		StdDev: 10.0,
+	}
+
+	tests := []struct {
+		value    float64
+		expected float64
+	}{
+		{100.0, 0.0}, // At mean
+		{110.0, 1.0}, // 1 stddev above
+		{90.0, -1.0}, // 1 stddev below
+		{120.0, 2.0}, // 2 stddev above
+		{80.0, -2.0}, // 2 stddev below
+	}
+
+	for _, tc := range tests {
+		zscore := CalculateZScore(tc.value, baseline)
+		if math.Abs(zscore-tc.expected) > 0.01 {
+			t.Errorf("CalculateZScore(%.2f) = %.2f, expected %.2f", tc.value, zscore, tc.expected)
+		}
+	}
+}
+
+func TestAnomalousMetricDeviationRule(t *testing.T) {
+	// Create 10 snapshots with stable metrics
+	snapshots := make([]*model.SnapshotView, 10)
+	for i := 0; i < 10; i++ {
+		snapshots[i] = &model.SnapshotView{
+			ID:        fmt.Sprintf("snap-%d", i),
+			Timestamp: time.Now().Add(time.Duration(-10+i) * time.Minute),
+			Runtime: &model.RuntimeMetrics{
+				GoroutinesTotal:   100 + i, // Stable around 100-109
+				GoroutinesWaiting: 80 + i,
+				HeapAllocBytes:    uint64(1000000 + i*1000),
+				HeapObjects:       uint64(10000 + i*10),
+			},
+		}
+	}
+
+	// Add a snapshot with anomalous goroutine count
+	anomalousSnap := &model.SnapshotView{
+		ID:        "snap-anomalous",
+		Timestamp: time.Now(),
+		Runtime: &model.RuntimeMetrics{
+			GoroutinesTotal:   200, // Way above baseline (~105)
+			GoroutinesWaiting: 85,
+			HeapAllocBytes:    1005000,
+			HeapObjects:       10050,
+		},
+	}
+	snapshots = append(snapshots, anomalousSnap)
+
+	rule := &AnomalousMetricDeviationRule{}
+	findings, err := rule.Evaluate(snapshots)
+	if err != nil {
+		t.Fatalf("Evaluate failed: %v", err)
+	}
+
+	if len(findings) == 0 {
+		t.Fatal("Expected at least one finding for anomalous metric")
+	}
+
+	finding := findings[0]
+	if finding.Severity != model.SeverityWarning {
+		t.Errorf("Expected severity Warning, got %s", finding.Severity)
+	}
+
+	if len(finding.Evidence) == 0 {
+		t.Error("Expected evidence to be populated")
+	}
+
+	// Evidence should mention Goroutines Total
+	found := false
+	for _, ev := range finding.Evidence {
+		if contains(ev, "Goroutines Total") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Error("Expected evidence to mention 'Goroutines Total'")
+	}
+}
+
+func TestAnomalousMetricDeviationRule_NoAnomaly(t *testing.T) {
+	// Create 11 snapshots with stable metrics
+	snapshots := make([]*model.SnapshotView, 11)
+	for i := 0; i < 11; i++ {
+		snapshots[i] = &model.SnapshotView{
+			ID:        fmt.Sprintf("snap-%d", i),
+			Timestamp: time.Now().Add(time.Duration(-10+i) * time.Minute),
+			Runtime: &model.RuntimeMetrics{
+				GoroutinesTotal:   100 + i,
+				GoroutinesWaiting: 80 + i,
+				HeapAllocBytes:    uint64(1000000 + i*1000),
+				HeapObjects:       uint64(10000 + i*10),
+			},
+		}
+	}
+
+	rule := &AnomalousMetricDeviationRule{}
+	findings, err := rule.Evaluate(snapshots)
+	if err != nil {
+		t.Fatalf("Evaluate failed: %v", err)
+	}
+
+	if len(findings) != 0 {
+		t.Errorf("Expected 0 findings for stable metrics, got %d", len(findings))
+	}
+}
+
+func TestAnomalousMetricDeviationRule_InsufficientSamples(t *testing.T) {
+	snapshots := []*model.SnapshotView{
+		{ID: "1", Timestamp: time.Now(), Runtime: &model.RuntimeMetrics{GoroutinesTotal: 100}},
+		{ID: "2", Timestamp: time.Now(), Runtime: &model.RuntimeMetrics{GoroutinesTotal: 200}},
+	}
+
+	rule := &AnomalousMetricDeviationRule{}
+	findings, err := rule.Evaluate(snapshots)
+	if err != nil {
+		t.Fatalf("Evaluate failed: %v", err)
+	}
+
+	if len(findings) != 0 {
+		t.Errorf("Expected 0 findings for insufficient samples, got %d", len(findings))
+	}
 }
