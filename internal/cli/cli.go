@@ -13,9 +13,6 @@ type App struct {
 	Stdout     io.Writer
 	Stderr     io.Writer
 	Version    string
-	runStatus  func(args []string) int // For testing
-	runVersion func(args []string) int // For testing
-	runHelp    func(args []string) int // For testing
 }
 
 // NewApp creates a new CLI application with defaults.
@@ -59,6 +56,8 @@ func (a *App) Run(args []string) int {
 		return a.runSnapshot(rest)
 	case "diagnose":
 		return a.runDiagnose(rest)
+	case "serve":
+		return a.runServe(rest)
 	case "version":
 		return a.runVersion(rest)
 	case "help":
@@ -66,7 +65,11 @@ func (a *App) Run(args []string) int {
 			a.printUsage()
 			return 0
 		}
-		return a.runHelp(rest)
+		if len(rest) > 1 {
+			fmt.Fprintln(a.Stderr, "Error: help takes at most one topic")
+			return 2
+		}
+		return a.runHelp(rest[0])
 	default:
 		fmt.Fprintf(a.Stderr, "Error: unknown command %q\n\n", command)
 		a.printUsage()
@@ -107,6 +110,7 @@ func (a *App) printUsage() {
 	fmt.Fprintln(a.Stdout, "  snapshot show <id>    Show details of a snapshot")
 	fmt.Fprintln(a.Stdout, "  snapshot compare <a> <b>  Compare two snapshots")
 	fmt.Fprintln(a.Stdout, "  diagnose              Run diagnostic engine on snapshots")
+	fmt.Fprintln(a.Stdout, "  serve                 Start the API server for the web dashboard")
 	fmt.Fprintln(a.Stdout, "  version               Show version information")
 	fmt.Fprintln(a.Stdout, "  help <command>        Show help for a command")
 	fmt.Fprintln(a.Stdout)
