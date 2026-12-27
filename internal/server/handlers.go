@@ -10,7 +10,6 @@ import (
 	"github.com/Pristen-Colasso/GOCONCUR/internal/snapshot"
 )
 
-// writeJSON writes a JSON response with the given status code.
 func writeJSON(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -19,12 +18,11 @@ func writeJSON(w http.ResponseWriter, status int, data any) {
 	}
 }
 
-// writeError writes a structured JSON error response.
 func writeError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, map[string]string{"error": message})
 }
 
-func (s *Server) serveStatus(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	snap, err := snapshot.Capture(ctx, "goconcur-api", "0.3.0")
 	if err != nil {
@@ -32,11 +30,11 @@ func (s *Server) serveStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	view := snap.ToView()
-	writeJSON(w, http.StatusOK, view)
+	// Return the full snapshot, not just the view
+	writeJSON(w, http.StatusOK, snap)
 }
 
-func (s *Server) serveListSnapshots(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleListSnapshots(w http.ResponseWriter, r *http.Request) {
 	summaries, err := snapshot.List(s.cfg.StorageDir)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to list snapshots: %v", err))
@@ -44,12 +42,12 @@ func (s *Server) serveListSnapshots(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if summaries == nil {
-		summaries = []snapshot.SnapshotSummary{} // Return empty array, not null
+		summaries = []snapshot.SnapshotSummary{}
 	}
 	writeJSON(w, http.StatusOK, summaries)
 }
 
-func (s *Server) serveGetSnapshot(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleGetSnapshot(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" {
 		writeError(w, http.StatusBadRequest, "Snapshot ID is required")
@@ -69,7 +67,7 @@ func (s *Server) serveGetSnapshot(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, snap)
 }
 
-func (s *Server) serveCompareSnapshots(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleCompareSnapshots(w http.ResponseWriter, r *http.Request) {
 	idA := r.URL.Query().Get("id1")
 	idB := r.URL.Query().Get("id2")
 
@@ -99,7 +97,7 @@ func (s *Server) serveCompareSnapshots(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, comp)
 }
 
-func (s *Server) serveDiagnose(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleDiagnose(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.DiagEngine == nil {
 		writeError(w, http.StatusInternalServerError, "Diagnostic engine not configured")
 		return
@@ -115,7 +113,7 @@ func (s *Server) serveDiagnose(w http.ResponseWriter, r *http.Request) {
 	for _, sum := range summaries {
 		snap, err := snapshot.Load(s.cfg.StorageDir, sum.ID)
 		if err != nil {
-			continue // Skip unreadable snapshots
+			continue
 		}
 		views = append(views, snap.ToView())
 	}
@@ -132,7 +130,7 @@ func (s *Server) serveDiagnose(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, findings)
 }
 
-func (s *Server) serveGetProfile(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleGetProfile(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" {
 		writeError(w, http.StatusBadRequest, "Snapshot ID is required")
@@ -141,7 +139,7 @@ func (s *Server) serveGetProfile(w http.ResponseWriter, r *http.Request) {
 
 	profileType := r.URL.Query().Get("type")
 	if profileType == "" {
-		profileType = "goroutine" // Default
+		profileType = "goroutine"
 	}
 
 	snap, err := snapshot.Load(s.cfg.StorageDir, id)
