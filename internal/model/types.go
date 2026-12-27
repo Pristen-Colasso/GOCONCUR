@@ -2,7 +2,10 @@ package model
 
 import "time"
 
-// RuntimeMetrics holds a structured snapshot of the Go runtime state.
+// ============================================================================
+// Runtime Metrics
+// ============================================================================
+
 type RuntimeMetrics struct {
 	CollectionTime     time.Time
 	CollectionDuration time.Duration
@@ -19,21 +22,46 @@ type RuntimeMetrics struct {
 	HeapObjects    uint64
 }
 
-// StackFrame represents a single frame in a goroutine's stack trace.
+// ============================================================================
+// Stack Analysis
+// ============================================================================
+
 type StackFrame struct {
 	Function string
 	File     string
 	Line     int
 }
 
-// StackSignature represents a normalized stack trace pattern and its count.
 type StackSignature struct {
 	ID     string
 	Count  int
 	Frames []StackFrame
 }
 
-// Severity indicates how serious a finding is.
+// ============================================================================
+// Contention Analysis (Mutex and Block Profiles)
+// ============================================================================
+
+// MutexContention represents a mutex contention hotspot.
+// Count is the number of contention events at this call site.
+type MutexContention struct {
+	ID     string
+	Count  int // Number of contention events
+	Frames []StackFrame
+}
+
+// BlockContention represents a blocking hotspot.
+// DurationNanos is the total nanoseconds blocked at this call site.
+type BlockContention struct {
+	ID            string
+	DurationNanos int64 // Total nanoseconds blocked
+	Frames        []StackFrame
+}
+
+// ============================================================================
+// Diagnostics
+// ============================================================================
+
 type Severity string
 
 const (
@@ -43,7 +71,6 @@ const (
 	SeverityCritical Severity = "critical"
 )
 
-// Confidence indicates how sure we are about a finding.
 type Confidence string
 
 const (
@@ -52,7 +79,6 @@ const (
 	ConfidenceHigh   Confidence = "high"
 )
 
-// Finding represents a diagnostic observation with full context.
 type Finding struct {
 	ID                     string
 	Title                  string
@@ -69,10 +95,17 @@ type Finding struct {
 	Timestamp              time.Time
 }
 
-// SnapshotView contains the snapshot data needed by diagnostic rules.
+// ============================================================================
+// Snapshot View (for analyzer)
+// ============================================================================
+
 type SnapshotView struct {
 	ID             string
 	Timestamp      time.Time
 	Runtime        *RuntimeMetrics
 	AnalyzedStacks []StackSignature
+
+	// Phase 7 additions
+	MutexContentions []MutexContention
+	BlockContentions []BlockContention
 }
