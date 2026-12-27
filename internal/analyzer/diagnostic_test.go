@@ -400,24 +400,6 @@ func TestDiagnosticEngine(t *testing.T) {
 					},
 				},
 			},
-			MutexContentions: []model.MutexContention{
-				{
-					ID:    "mutex-1",
-					Count: 150,
-					Frames: []model.StackFrame{
-						{Function: "sync.(*Mutex).Lock", File: "mutex.go", Line: 100},
-					},
-				},
-			},
-			BlockContentions: []model.BlockContention{
-				{
-					ID:            "block-1",
-					DurationNanos: 15_000_000,
-					Frames: []model.StackFrame{
-						{Function: "runtime.gopark", File: "proc.go", Line: 399},
-					},
-				},
-			},
 		},
 		{
 			ID:        "snap-2",
@@ -449,6 +431,24 @@ func TestDiagnosticEngine(t *testing.T) {
 					Count: 20,
 					Frames: []model.StackFrame{
 						{Function: "main.worker", File: "main.go", Line: 10},
+					},
+				},
+			},
+			MutexContentions: []model.MutexContention{
+				{
+					ID:    "mutex-1",
+					Count: 150,
+					Frames: []model.StackFrame{
+						{Function: "sync.(*Mutex).Lock", File: "mutex.go", Line: 100},
+					},
+				},
+			},
+			BlockContentions: []model.BlockContention{
+				{
+					ID:            "block-1",
+					DurationNanos: 15_000_000,
+					Frames: []model.StackFrame{
+						{Function: "runtime.gopark", File: "proc.go", Line: 399},
 					},
 				},
 			},
