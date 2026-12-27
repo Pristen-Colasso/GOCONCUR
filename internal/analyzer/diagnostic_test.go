@@ -500,3 +500,76 @@ func TestDiagnosticEngine(t *testing.T) {
 		t.Error("Expected finding from high_blocking_time rule")
 	}
 }
+
+func TestWorkerPoolSaturationRule(t *testing.T) {
+	snapshots := []*model.SnapshotView{
+		{
+			ID:        "snap-1",
+			Timestamp: time.Now(),
+			AppMetrics: &model.AppMetrics{
+				WorkerPools: map[string]*model.WorkerPoolMetrics{
+					"email-worker": {
+						Name:           "email-worker",
+						ActiveWorkers:  2,
+						QueuedTasks:    50, // Ratio 25.0, well above 5.0 threshold
+						CompletedTasks: 100,
+					},
+					"healthy-worker": {
+						Name:           "healthy-worker",
+						ActiveWorkers:  5,
+						QueuedTasks:    2, // Ratio 0.4, below threshold
+						CompletedTasks: 500,
+					},
+				},
+			},
+		},
+	}
+
+	rule := &WorkerPoolSaturationRule{}
+	findings, err := rule.Evaluate(snapshots)
+	if err != nil {
+		t.Fatalf("Evaluate failed: %v", err)
+	}
+
+	if len(findings) != 1 {
+		t.Fatalf("Expected 1 finding, got %d", len(findings))
+	}
+
+	finding := findings[0]
+	if finding.Severity != model.SeverityHigh {
+		t.Errorf("Expected severity High, got %s", finding.Severity)
+	}
+
+	if len(finding.Evidence) != 1 {
+		t.Errorf("Expected 1 evidence item, got %d", len(finding.Evidence))
+	}
+
+	if !contains(finding.Evidence[0], "email-worker") {
+		t.Errorf("Expected evidence to mention 'email-worker', got: %s", finding.Evidence[0])
+	}
+}
+
+func TestWorkerPoolSaturationRule_NoAppMetrics(t *testing.T) {
+	snapshots := []*model.SnapshotView{
+		{
+			ID:        "snap-1",
+			Timestamp: time.Now(),
+			// No AppMetrics
+		},
+	}
+
+	rule := &WorkerPoolSaturationRule{}
+	findings, err := rule.Evaluate(snapshots)
+	if err != nil {
+		t.Fatalf("Evaluate failed: %v", err)
+	}
+
+	if len(findings) != 0 {
+		t.Errorf("Expected 0 findings for missing app metrics, got %d", len(findings))
+	}
+}
+
+// Helper function
+func contains(s, substr string) bool {
+	return len(s) >= len(substr) && (s == substr || len(s) > 0 && (s[:len(substr)] == substr || contains(s[1:], substr)))
+}
